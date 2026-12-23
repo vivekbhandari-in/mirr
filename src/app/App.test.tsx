@@ -51,10 +51,30 @@ describe('MIRR end-to-end app flow', () => {
     await user.click(within(journalMain).getByRole('button', { name: 'Profile' }));
     const settingsMain = screen.getByRole('main', { name: 'Settings' });
     expect(within(settingsMain).getByText(/not encrypted/i)).toBeInTheDocument();
+    // Permanent website-only Download app button is visible in Settings
+    expect(within(settingsMain).getByRole('button', { name: 'Download app' })).toBeInTheDocument();
 
     // Return Home via Back button
     await user.click(within(settingsMain).getByRole('button', { name: 'Back to Home' }));
     expect(screen.getByRole('main', { name: 'Home' })).toBeInTheDocument();
+  });
+
+  it('activates Mark text annotation overlay right over written text', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    expect(await screen.findByRole('dialog', { name: 'Welcome to MIRR' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Skip for now' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Welcome to MIRR' })).not.toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /write note for/i }));
+    const editor = screen.getByRole('dialog', { name: /journal entry for/i });
+    await user.click(within(editor).getByRole('button', { name: 'Draw over text' }));
+    expect(within(editor).getByRole('toolbar', { name: 'Draw over text tools' })).toBeInTheDocument();
+    await user.click(within(editor).getByRole('button', { name: 'Done' }));
+    expect(within(editor).queryByRole('toolbar', { name: 'Draw over text tools' })).not.toBeInTheDocument();
   });
 
   it('opens Draw canvas above text via blue squiggle pill and keeps Draw mode open', async () => {

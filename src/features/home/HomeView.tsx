@@ -13,6 +13,7 @@ interface HomeViewProps {
   todayTags: readonly string[];
   todaySketchDataUrl?: string;
   todaySketchPosition?: 'top' | 'bottom';
+  todayAnnotationDataUrl?: string;
   echo?: EchoItem | null;
   entryDates?: ReadonlySet<string>;
   away?: boolean;
@@ -36,6 +37,7 @@ export function HomeView({
   todayTags,
   todaySketchDataUrl,
   todaySketchPosition = 'top',
+  todayAnnotationDataUrl,
   echo = null,
   entryDates = EMPTY_DATES,
   away = false,
@@ -52,7 +54,8 @@ export function HomeView({
   const monthLabel = formatDisplayDate(todayKey, { month: 'long', year: 'numeric' });
   const dailyWhisper = getDailyWhisper(todayKey);
   const hasTodayText = todayContent.trim().length > 0;
-  const hasTodayContent = hasTodayText || Boolean(todaySketchDataUrl);
+  const hasTodayContent =
+    hasTodayText || Boolean(todaySketchDataUrl) || Boolean(todayAnnotationDataUrl);
 
   const doodlePreview = todaySketchDataUrl ? (
     <div
@@ -67,20 +70,28 @@ export function HomeView({
     </div>
   ) : null;
 
-  const textPreview = hasTodayText ? (
-    <div className="w-full min-w-0 overflow-hidden">
-      <RichPreview content={todayContent} />
-    </div>
-  ) : null;
+  const textPreview =
+    hasTodayText || todayAnnotationDataUrl ? (
+      <div className="relative w-full min-w-0 overflow-hidden">
+        {hasTodayText && <RichPreview content={todayContent} />}
+        {todayAnnotationDataUrl && (
+          <img
+            src={todayAnnotationDataUrl}
+            alt="Highlights and ink over text"
+            className="annotation-canvas pointer-events-none absolute inset-0 h-full w-full object-contain"
+          />
+        )}
+      </div>
+    ) : null;
 
   return (
     <main
       aria-label="Home"
       className="mx-auto flex w-full max-w-[760px] flex-1 flex-col overflow-hidden"
     >
-      {/* Top stone tray: [ Calendar ]  Hey, {name}  [ Profile ] */}
+      {/* Top stone tray: optical midline locks Calendar — Hey, {name} — Profile */}
       <div
-        className="home-head flex flex-none flex-col gap-3 px-4 pt-3 pb-4 sm:px-6 md:px-8 md:pt-5"
+        className="home-head flex flex-none flex-col gap-3 px-4 pt-4 pb-4 sm:px-6 md:px-8 md:pt-6"
         data-away={away}
       >
         <div style={staggerStyle(0)} className="stagger-item">
@@ -90,48 +101,46 @@ export function HomeView({
             onLeft={onOpenCalendar}
             onRight={onOpenSettings}
             centerContent={
-              <>
-                <h1
-                  aria-label={`Hey, ${displayName}`}
-                  className="flex flex-wrap items-baseline justify-center gap-x-1.5"
-                  style={{ fontSize: 'var(--text-lg)', lineHeight: 1.18 }}
-                >
-                  <span className="greet-mask">
-                    <span
-                      className="greet-word font-serif-italic"
-                      style={{
-                        ['--word-delay' as string]: '0ms',
-                        color: 'var(--muted)',
-                        fontWeight: 400,
-                      }}
-                    >
-                      Hey,
-                    </span>
+              <h1
+                aria-label={`Hey, ${displayName}`}
+                className="flex flex-wrap items-baseline justify-center gap-x-1.5 pt-1"
+                style={{ fontSize: 'var(--text-lg)', lineHeight: 1.15 }}
+              >
+                <span className="greet-mask">
+                  <span
+                    className="greet-word font-serif-italic"
+                    style={{
+                      ['--word-delay' as string]: '0ms',
+                      color: 'var(--muted)',
+                      fontWeight: 400,
+                    }}
+                  >
+                    Hey,
                   </span>
-                  <span className="greet-mask">
-                    <span
-                      className="greet-word font-semibold tracking-[-0.025em]"
-                      style={{
-                        ['--word-delay' as string]: '80ms',
-                        color: 'var(--ink)',
-                      }}
-                    >
-                      {displayName}
-                    </span>
+                </span>
+                <span className="greet-mask">
+                  <span
+                    className="greet-word font-semibold tracking-[-0.025em]"
+                    style={{
+                      ['--word-delay' as string]: '80ms',
+                      color: 'var(--ink)',
+                    }}
+                  >
+                    {displayName}
                   </span>
-                </h1>
-                <p
-                  className="mt-0.5"
-                  style={{ fontSize: 'var(--text-sm)', color: 'var(--muted)' }}
-                >
-                  {monthLabel}
-                </p>
-              </>
+                </span>
+              </h1>
             }
           />
         </div>
 
-        <div style={staggerStyle(40)} className="stagger-item">
+        <div style={staggerStyle(40)} className="stagger-item flex flex-col gap-2">
+          <p
+            className="text-center font-medium tracking-[0.01em]"
+            style={{ fontSize: 'var(--text-sm)', color: 'var(--muted)' }}
+          >
+            {monthLabel}
+          </p>
           <DateStrip
             days={weekDays}
             entryDates={entryDates}
@@ -141,7 +150,7 @@ export function HomeView({
         </div>
       </div>
 
-      {/* Rising crisp white paper sheet — zero scrollbars, clean glimpse card opening Editor */}
+      {/* Rising crisp white paper sheet — zero scrollbars, calm read-only glimpse card */}
       <section
         aria-label="Today's journal page"
         style={staggerStyle(80)}
@@ -162,7 +171,6 @@ export function HomeView({
           </p>
         )}
 
-        {/* Calm reference glimpse card — strictly read-only, no horizontal overflow */}
         <button
           type="button"
           onClick={onStartWriting}

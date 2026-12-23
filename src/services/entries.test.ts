@@ -150,4 +150,26 @@ describe('entries service', () => {
     expect(bottom?.sketchPosition).toBe('bottom');
     expect(bottom?.sketchDataUrl).toBe('data:image/png;base64,xyz');
   });
+
+  it('persists annotationDataUrl over text and cleans up when all layers are cleared', async () => {
+    await service.saveEntry({
+      date: '2026-12-24',
+      content: 'Highlighted memory',
+      annotationDataUrl: 'data:image/png;base64,ink999',
+    });
+
+    const edited = await service.saveEntry({
+      date: '2026-12-24',
+      content: 'Highlighted memory edited',
+    });
+    expect(edited?.annotationDataUrl).toBe('data:image/png;base64,ink999');
+
+    const cleared = await service.saveEntry({
+      date: '2026-12-24',
+      content: '',
+      annotationDataUrl: null,
+    });
+    expect(cleared).toBeNull();
+    expect(await service.getEntryByDate('2026-12-24')).toBeUndefined();
+  });
 });

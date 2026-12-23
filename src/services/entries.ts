@@ -16,6 +16,7 @@ export interface SaveEntryInput {
   sealedUntil?: string | null;
   sketchDataUrl?: string | null;
   sketchPosition?: 'top' | 'bottom';
+  annotationDataUrl?: string | null;
 }
 
 export function isEntrySealed(
@@ -98,11 +99,22 @@ export function createEntriesService(database: MirrDatabase = db) {
         nextSketchDataUrl = input.sketchDataUrl;
       }
 
+      let nextAnnotationDataUrl = existing?.annotationDataUrl;
+      if (input.annotationDataUrl === null) {
+        nextAnnotationDataUrl = undefined;
+      } else if (
+        typeof input.annotationDataUrl === 'string' &&
+        input.annotationDataUrl.length > 0
+      ) {
+        nextAnnotationDataUrl = input.annotationDataUrl;
+      }
+
       const hasText = input.content.trim().length > 0;
       const hasSketch = Boolean(nextSketchDataUrl);
+      const hasAnnotation = Boolean(nextAnnotationDataUrl);
 
-      // Never store completely empty entries (no text AND no sketch).
-      if (!hasText && !hasSketch) {
+      // Never store completely empty entries (no text, no sketch, no ink annotation).
+      if (!hasText && !hasSketch && !hasAnnotation) {
         if (existing) {
           await database.entries.delete(existing.id);
         }
@@ -125,6 +137,7 @@ export function createEntriesService(database: MirrDatabase = db) {
         sealedUntil: nextSealedUntil,
         sketchDataUrl: nextSketchDataUrl,
         sketchPosition: nextSketchPosition,
+        annotationDataUrl: nextAnnotationDataUrl,
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
       };

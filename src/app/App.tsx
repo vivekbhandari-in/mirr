@@ -318,6 +318,11 @@ export function App() {
               : undefined
           }
           todaySketchPosition={todayEntry?.sketchPosition ?? 'top'}
+          todayAnnotationDataUrl={
+            todayEntry && !isEntrySealed(todayEntry, todayKey)
+              ? todayEntry.annotationDataUrl
+              : undefined
+          }
           echo={echo}
           entryDates={entryDates}
           away={editorOpen}
@@ -358,6 +363,11 @@ export function App() {
           settings={settings}
           entries={entries}
           checkingUpdates={appUpdater.checking}
+          isInstalled={installPrompt.isInstalled}
+          isIos={installPrompt.isIos}
+          isMobile={installPrompt.isMobile}
+          hasNativeInstallPrompt={installPrompt.hasNativePrompt}
+          onInstallApp={installPrompt.triggerInstall}
           onCheckUpdates={appUpdater.checkForUpdates}
           onBack={() => setActiveTab('home')}
           onOpenJournal={() => setActiveTab('journal')}

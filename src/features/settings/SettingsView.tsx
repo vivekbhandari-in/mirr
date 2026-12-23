@@ -1,4 +1,4 @@
-import { CalendarPlus, Check, Download, FileJson, FileText, Lock, RefreshCw } from 'lucide-react';
+import { CalendarPlus, Check, Download, FileJson, FileText, Lock, RefreshCw, Share, Smartphone } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { TopBar } from '../../components/TopBar';
@@ -19,6 +19,11 @@ interface SettingsViewProps {
   settings: Settings;
   entries: readonly JournalEntry[];
   checkingUpdates?: boolean;
+  isInstalled?: boolean;
+  isIos?: boolean;
+  isMobile?: boolean;
+  hasNativeInstallPrompt?: boolean;
+  onInstallApp?: () => Promise<'accepted' | 'dismissed' | 'unavailable'>;
   onCheckUpdates?: () => Promise<UpdateCheckResult>;
   onBack: () => void;
   onOpenJournal: () => void;
@@ -31,6 +36,11 @@ export function SettingsView({
   settings,
   entries,
   checkingUpdates = false,
+  isInstalled = false,
+  isIos = false,
+  isMobile = false,
+  hasNativeInstallPrompt = false,
+  onInstallApp,
   onCheckUpdates,
   onBack,
   onOpenJournal,
@@ -43,6 +53,7 @@ export function SettingsView({
   const [nameSaveState, setNameSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [confirmWipeOpen, setConfirmWipeOpen] = useState(false);
   const [pinSetupOpen, setPinSetupOpen] = useState(false);
+  const [installHelpOpen, setInstallHelpOpen] = useState(false);
   const saveFeedbackTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -373,6 +384,92 @@ export function SettingsView({
           </button>
         </div>
       </section>
+
+      {/* Permanent website-only download/install card — automatically hidden inside installed app */}
+      {!isInstalled && (
+        <section
+          aria-label="Install app"
+          style={{ ['--stagger-delay' as string]: '140ms' }}
+          className="paper-card stagger-item flex flex-col gap-3 rounded-[24px] p-5"
+        >
+          <div className="flex items-start gap-3">
+            <span
+              aria-hidden="true"
+              className="mt-0.5 flex h-10 w-10 flex-none items-center justify-center rounded-full"
+              style={{ backgroundColor: 'var(--sage-soft)', color: 'var(--sage)' }}
+            >
+              <Smartphone size={18} strokeWidth={1.8} />
+            </span>
+            <div className="min-w-0">
+              <p className="font-medium" style={{ fontSize: 'var(--text-base)', color: 'var(--ink)' }}>
+                Install MIRR app
+              </p>
+              <p style={{ fontSize: 'var(--text-sm)', color: 'var(--muted)' }}>
+                Use it full-screen and offline on your {isMobile ? 'phone' : 'device'}.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (hasNativeInstallPrompt && onInstallApp) {
+                void onInstallApp();
+              } else {
+                setInstallHelpOpen((prev) => !prev);
+              }
+            }}
+            className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full border-0 px-5 font-medium"
+            style={{
+              backgroundColor: 'var(--ink)',
+              color: 'var(--card)',
+              fontSize: 'var(--text-sm)',
+            }}
+          >
+            <Download size={16} strokeWidth={1.8} aria-hidden="true" />
+            <span>
+              {hasNativeInstallPrompt
+                ? 'Download app'
+                : installHelpOpen
+                  ? 'Hide install steps'
+                  : 'Download app'}
+            </span>
+          </button>
+
+          {installHelpOpen && !hasNativeInstallPrompt && (
+            <div
+              className="editor-mode-enter rounded-[14px] border px-4 py-3"
+              style={{
+                borderColor: 'var(--line)',
+                backgroundColor: 'var(--card-subtle)',
+                fontSize: 'var(--text-sm)',
+                color: 'var(--ink)',
+                lineHeight: 1.55,
+              }}
+            >
+              {isIos ? (
+                <p className="flex flex-wrap items-center gap-1.5">
+                  <span>Tap</span>
+                  <Share size={14} strokeWidth={1.8} aria-label="Share" />
+                  <span>
+                    <strong>Share</strong> in Safari, then choose <strong>Add to Home Screen</strong>.
+                  </span>
+                </p>
+              ) : isMobile ? (
+                <p>
+                  Open your browser menu (<strong>⋮</strong>) and choose{' '}
+                  <strong>Install app</strong> or <strong>Add to Home screen</strong>.
+                </p>
+              ) : (
+                <p>
+                  Click the <strong>Install</strong> icon in your browser address bar
+                  (or in Safari choose <strong>File → Add to Dock</strong>).
+                </p>
+              )}
+            </div>
+          )}
+        </section>
+      )}
 
       <section
         aria-label="Privacy and advanced settings"

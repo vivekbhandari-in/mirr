@@ -275,14 +275,48 @@
   }
 }
 
-/* Organic lime-yellow highlighter marker wash */
+/* Organic chisel-tip lime-yellow highlighter marker sweep */
 .mark-highlight {
-  background-color: var(--highlighter);
+  background-image: linear-gradient(
+    102deg,
+    transparent 0%,
+    var(--highlighter) 3%,
+    var(--highlighter) 96%,
+    transparent 100%
+  );
+  background-repeat: no-repeat;
+  background-size: 100% 92%;
+  background-position: 0 55%;
   color: var(--highlighter-text);
-  border-radius: 5px;
-  padding: 0 4px;
+  border-radius: 6px;
+  padding: 1px 5px;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
+  animation: mirr-marker-sweep 280ms var(--ease-out) both;
+}
+
+@keyframes mirr-marker-sweep {
+  from {
+    background-size: 0% 92%;
+  }
+  to {
+    background-size: 100% 92%;
+  }
+}
+
+/* Blend highlighter strokes gracefully over text on light mode */
+.annotation-canvas {
+  mix-blend-mode: multiply;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .annotation-canvas {
+    mix-blend-mode: screen;
+  }
+}
+
+:root[data-theme='dark'] .annotation-canvas {
+  mix-blend-mode: screen;
 }
 
 /* Tactile dot-grid stationery paper for doodles & sketches */

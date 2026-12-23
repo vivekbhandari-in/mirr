@@ -3,6 +3,7 @@ import {
   ChevronLeft,
   ChevronRight,
   GripVertical,
+  Highlighter,
   Lock,
   PenTool,
   Sparkles,
@@ -17,6 +18,7 @@ import { getDailyWhisper } from '../../data/whispers';
 import { addDaysToKey, formatDisplayDate, getTodayKey } from '../../services/date';
 import type { JournalEntry } from '../../services/db';
 import type { SaveEntryInput } from '../../services/entries';
+import { AnnotationOverlay } from './AnnotationOverlay';
 import { NotionEditor } from './NotionEditor';
 import { SketchPad } from './SketchPad';
 import { useAutosave } from './useAutosave';
@@ -51,6 +53,7 @@ export function EditorSheet({
   onClose,
 }: EditorSheetProps) {
   const [drawOpen, setDrawOpen] = useState(initialMode === 'draw');
+  const [annotateOpen, setAnnotateOpen] = useState(false);
   const [promptsOpen, setPromptsOpen] = useState(false);
   const [sealPickerOpen, setSealPickerOpen] = useState(false);
   const [tags, setTags] = useState<string[]>(initialEntry?.tags ?? []);
@@ -59,6 +62,9 @@ export function EditorSheet({
   );
   const [sketchDataUrl, setSketchDataUrl] = useState<string | null>(
     initialEntry?.sketchDataUrl ?? null,
+  );
+  const [annotationDataUrl, setAnnotationDataUrl] = useState<string | null>(
+    initialEntry?.annotationDataUrl ?? null,
   );
   const [sketchPosition, setSketchPosition] = useState<'top' | 'bottom'>(
     initialEntry?.sketchPosition ?? 'top',
@@ -69,12 +75,11 @@ export function EditorSheet({
   const [turnDirection, setTurnDirection] = useState<'next' | 'prev' | null>(null);
   const [sessionId, setSessionId] = useState(0);
 
-  // Track which open+date session we initialized so mid-session autosave creating
-  // a brand-new entry ID NEVER resets sketch/text/drawOpen state!
   const activeSessionRef = useRef<string | null>(null);
   const closingRef = useRef(false);
   const sealedUntilRef = useRef<string | null>(initialEntry?.sealedUntil ?? null);
   const sketchRef = useRef<string | null>(initialEntry?.sketchDataUrl ?? null);
+  const annotationRef = useRef<string | null>(initialEntry?.annotationDataUrl ?? null);
   const sketchPositionRef = useRef<'top' | 'bottom'>(initialEntry?.sketchPosition ?? 'top');
   const tagsRef = useRef<string[]>(initialEntry?.tags ?? []);
   const contentRef = useRef<string>(initialEntry?.content ?? '');
@@ -82,6 +87,7 @@ export function EditorSheet({
 
   sealedUntilRef.current = sealedUntil;
   sketchRef.current = sketchDataUrl;
+  annotationRef.current = annotationDataUrl;
   sketchPositionRef.current = sketchPosition;
   tagsRef.current = tags;
 
@@ -97,6 +103,7 @@ export function EditorSheet({
         sealedUntil: sealedUntilRef.current,
         sketchDataUrl: sketchRef.current,
         sketchPosition: sketchPositionRef.current,
+        annotationDataUrl: annotationRef.current,
       }),
     onSaved: (saved, savedDate) => {
       setHasExistingEntry(Boolean(saved));
@@ -112,15 +119,14 @@ export function EditorSheet({
       return;
     }
 
-    const sessionKey = `${date}::${initialMode}`;
-    // Only initialize when truly opening a new session/date — NEVER on mid-session save!
-    if (activeSessionRef.current === `${date}` && sessionKey.startsWith(date)) {
+    if (activeSessionRef.current === `${date}`) {
       return;
     }
 
     activeSessionRef.current = `${date}`;
     closingRef.current = false;
     setDrawOpen(initialMode === 'draw');
+    setAnnotateOpen(false);
     setPromptsOpen(false);
     setSealPickerOpen(false);
     setHasExistingEntry(Boolean(initialEntry));
@@ -128,6 +134,7 @@ export function EditorSheet({
     const nextTags = initialEntry?.tags ?? [];
     const nextSeal = initialEntry?.sealedUntil ?? null;
     const nextSketch = initialEntry?.sketchDataUrl ?? null;
+    const nextAnnotation = initialEntry?.annotationDataUrl ?? null;
     const nextPos = initialEntry?.sketchPosition ?? 'top';
 
     setTags(nextTags);
@@ -136,6 +143,8 @@ export function EditorSheet({
     sealedUntilRef.current = nextSeal;
     setSketchDataUrl(nextSketch);
     sketchRef.current = nextSketch;
+    setAnnotationDataUrl(nextAnnotation);
+    annotationRef.current = nextAnnotation;
     setSketchPosition(nextPos);
     sketchPositionRef.current = nextPos;
     contentRef.current = initialEntry?.content ?? '';
@@ -148,15 +157,18 @@ export function EditorSheet({
   const handleClose = async () => {
     if (closingRef.current) return;
     closingRef.current = true;
+    setAnnotateOpen(false);
     const result = await autosave.flush();
     onClose({
       saved: result.ok,
-      hadContent: result.hadContent || Boolean(sketchRef.current),
+      hadContent:
+        result.hadContent || Boolean(sketchRef.current) || Boolean(annotationRef.current),
     });
   };
 
   const handleTurnToDate = async (targetDate: string, direction: 'prev' | 'next') => {
     if (!onNavigateDate || closingRef.current) return;
+    setAnnotateOpen(false);
     await autosave.flush();
     setTurnDirection(direction);
     onNavigateDate(targetDate);
@@ -167,6 +179,7 @@ export function EditorSheet({
     sealedUntil?: string | null;
     sketchDataUrl?: string | null;
     sketchPosition?: 'top' | 'bottom';
+    annotationDataUrl?: string | null;
   }) => {
     if (!date) return;
     const nextTags = patch.tags !== undefined ? patch.tags : tagsRef.current;
@@ -174,6 +187,10 @@ export function EditorSheet({
       patch.sealedUntil !== undefined ? patch.sealedUntil : sealedUntilRef.current;
     const nextSketch =
       patch.sketchDataUrl !== undefined ? patch.sketchDataUrl : sketchRef.current;
+    const nextAnnotation =
+      patch.annotationDataUrl !== undefined
+        ? patch.annotationDataUrl
+        : annotationRef.current;
     const nextPos =
       patch.sketchPosition !== undefined ? patch.sketchPosition : sketchPositionRef.current;
 
@@ -185,9 +202,46 @@ export function EditorSheet({
       sealedUntil: nextSeal,
       sketchDataUrl: nextSketch,
       sketchPosition: nextPos,
+      annotationDataUrl: nextAnnotation,
     });
     setHasExistingEntry(Boolean(saved));
     onEntrySaved(saved, date);
+  };
+
+  const handleSketchChange = (nextDataUrl: string | null) => {
+    setSketchDataUrl(nextDataUrl);
+    sketchRef.current = nextDataUrl;
+    void persistMeta({ sketchDataUrl: nextDataUrl });
+  };
+
+  const handleAnnotationChange = (nextDataUrl: string | null) => {
+    setAnnotationDataUrl(nextDataUrl);
+    annotationRef.current = nextDataUrl;
+    void persistMeta({ annotationDataUrl: nextDataUrl });
+  };
+
+  const handleTagsChange = (nextTags: string[]) => {
+    setTags(nextTags);
+    tagsRef.current = nextTags;
+    if (
+      contentRef.current.trim().length > 0 ||
+      Boolean(sketchRef.current) ||
+      Boolean(annotationRef.current)
+    ) {
+      void persistMeta({ tags: nextTags });
+    }
+  };
+
+  const handleSealChange = async (nextSealDate: string | null) => {
+    setSealedUntil(nextSealDate);
+    sealedUntilRef.current = nextSealDate;
+    if (
+      contentRef.current.trim().length > 0 ||
+      Boolean(sketchRef.current) ||
+      Boolean(annotationRef.current)
+    ) {
+      await persistMeta({ sealedUntil: nextSealDate });
+    }
   };
 
   const handleDoodleDragStart = (event: React.PointerEvent<HTMLButtonElement>) => {
@@ -211,7 +265,6 @@ export function EditorSheet({
       if (startY === null) return;
 
       const delta = upEvent.clientY - startY;
-      // Slide down past 60px moves doodle below text; slide up past -60px moves above text.
       if (sketchPositionRef.current === 'top' && delta > 60) {
         setSketchPosition('bottom');
         sketchPositionRef.current = 'bottom';
@@ -228,34 +281,16 @@ export function EditorSheet({
     window.addEventListener('pointercancel', handleUp);
   };
 
-  const handleSketchChange = (nextDataUrl: string | null) => {
-    setSketchDataUrl(nextDataUrl);
-    sketchRef.current = nextDataUrl;
-    void persistMeta({ sketchDataUrl: nextDataUrl });
-  };
-
-  const handleTagsChange = (nextTags: string[]) => {
-    setTags(nextTags);
-    tagsRef.current = nextTags;
-    if (contentRef.current.trim().length > 0 || Boolean(sketchRef.current)) {
-      void persistMeta({ tags: nextTags });
-    }
-  };
-
-  const handleSealChange = async (nextSealDate: string | null) => {
-    setSealedUntil(nextSealDate);
-    sealedUntilRef.current = nextSealDate;
-    if (contentRef.current.trim().length > 0 || Boolean(sketchRef.current)) {
-      await persistMeta({ sealedUntil: nextSealDate });
-    }
-  };
-
   useEffect(() => {
     if (!open || confirmDeleteOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
-        void handleClose();
+        if (annotateOpen) {
+          setAnnotateOpen(false);
+        } else {
+          void handleClose();
+        }
         return;
       }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
@@ -288,19 +323,25 @@ export function EditorSheet({
     sealedUntilRef.current = null;
     setSketchDataUrl(null);
     sketchRef.current = null;
+    setAnnotationDataUrl(null);
+    annotationRef.current = null;
     setTags([]);
     tagsRef.current = [];
+    setAnnotateOpen(false);
     onClose({ saved: false, hadContent: false, deleted: true });
   };
 
   const activePrompt = getPromptById(autosave.promptId);
-  const canDelete =
-    hasExistingEntry || autosave.content.trim().length > 0 || Boolean(sketchDataUrl);
+  const hasAnyContent =
+    autosave.content.trim().length > 0 ||
+    Boolean(sketchDataUrl) ||
+    Boolean(annotationDataUrl);
+  const canDelete = hasExistingEntry || hasAnyContent;
   const displayDate = date ? formatDisplayDate(date) : '';
   const todayKey = getTodayKey();
   const minSealDate = addDaysToKey(todayKey, 1);
   const isSealedFuture = Boolean(sealedUntil && sealedUntil > todayKey);
-  const placeholderText = date ? getDailyWhisper(date) : "Write anything, or type '/'…";
+  const placeholderText = date ? getDailyWhisper(date) : 'Write anything…';
 
   const pageTurnClass =
     turnDirection === 'next'
@@ -375,10 +416,9 @@ export function EditorSheet({
           </button>
         </header>
 
-        {/* Scrollable Notion page body (NO scrollbar!) with Draw option placed ABOVE text */}
         <div
           key={`session-${sessionId}`}
-          className={`no-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pt-1 pb-2 ${pageTurnClass}`}
+          className={`no-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pt-1 pb-4 ${pageTurnClass}`}
         >
           {/* Minimal quiet action row above writing area */}
           <div
@@ -388,7 +428,10 @@ export function EditorSheet({
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => setDrawOpen((prev) => !prev)}
+                onClick={() => {
+                  setAnnotateOpen(false);
+                  setDrawOpen((prev) => !prev);
+                }}
                 aria-expanded={drawOpen}
                 aria-label={drawOpen ? 'Hide drawing pad' : 'Draw'}
                 className={`${drawOpen ? '' : 'ghost-btn'} flex h-9 min-h-[36px] items-center gap-1.5 rounded-full border px-3.5 font-medium`}
@@ -400,7 +443,31 @@ export function EditorSheet({
                 }}
               >
                 <PenTool size={14} strokeWidth={1.85} aria-hidden="true" />
-                <span>{drawOpen ? 'Done drawing' : sketchDataUrl ? 'Edit doodle' : 'Draw'}</span>
+                <span>{drawOpen ? 'Done doodle' : sketchDataUrl ? 'Doodle' : 'Draw'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setDrawOpen(false);
+                  setAnnotateOpen((prev) => !prev);
+                }}
+                aria-pressed={annotateOpen}
+                aria-label="Draw over text"
+                className={`${annotateOpen ? '' : 'ghost-btn'} flex h-9 min-h-[36px] items-center gap-1.5 rounded-full border px-3.5 font-medium`}
+                style={{
+                  borderColor: annotateOpen ? 'var(--ink)' : 'var(--line)',
+                  backgroundColor: annotateOpen
+                    ? 'var(--highlighter)'
+                    : annotationDataUrl
+                      ? 'var(--card-subtle)'
+                      : 'transparent',
+                  color: annotateOpen ? 'var(--highlighter-text)' : 'var(--ink)',
+                  fontSize: 'var(--text-sm)',
+                }}
+              >
+                <Highlighter size={14} strokeWidth={1.9} aria-hidden="true" />
+                <span>{annotateOpen ? 'Annotating' : 'Mark text'}</span>
               </button>
 
               <button
@@ -484,7 +551,9 @@ export function EditorSheet({
                   Seal until date
                 </label>
                 <p style={{ fontSize: 'var(--text-sm)', color: 'var(--muted)' }}>
-                  Tuck this page away in your Journal until then.
+                  {hasAnyContent
+                    ? 'Tuck this page away in your Journal until then.'
+                    : "Write or draw something first so there's a page to seal."}
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -568,7 +637,7 @@ export function EditorSheet({
             </div>
           )}
 
-          {/* Reorderable Doodle & Notion text sections */}
+          {/* Reorderable Doodle & Annotated Notion text sections */}
           {(() => {
             const doodleNode = drawOpen ? (
               <div
@@ -642,16 +711,24 @@ export function EditorSheet({
             ) : null;
 
             const textNode = (
-              <NotionEditor
-                key={`notion-${sessionId}-${date ?? ''}`}
-                sessionKey={`notion-${sessionId}-${date ?? ''}`}
-                initialMarkdown={autosave.content}
-                placeholder={placeholderText}
-                onChangeMarkdown={(nextMd) => {
-                  contentRef.current = nextMd;
-                  autosave.setContent(nextMd);
-                }}
-              />
+              <div key="text-layer" className="relative flex flex-1 flex-col">
+                <NotionEditor
+                  key={`notion-${sessionId}-${date ?? ''}`}
+                  sessionKey={`notion-${sessionId}-${date ?? ''}`}
+                  initialMarkdown={autosave.content}
+                  placeholder={placeholderText}
+                  onChangeMarkdown={(nextMd) => {
+                    contentRef.current = nextMd;
+                    autosave.setContent(nextMd);
+                  }}
+                />
+                <AnnotationOverlay
+                  active={annotateOpen}
+                  initialDataUrl={annotationDataUrl ?? undefined}
+                  onChange={handleAnnotationChange}
+                  onDone={() => setAnnotateOpen(false)}
+                />
+              </div>
             );
 
             return sketchPosition === 'top' ? (

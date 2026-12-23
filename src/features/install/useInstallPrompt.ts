@@ -42,7 +42,9 @@ function detectMobileViewport(): boolean {
 
 export interface InstallPromptState {
   shouldShow: boolean;
+  isInstalled: boolean;
   isIos: boolean;
+  isMobile: boolean;
   hasNativePrompt: boolean;
   triggerInstall: () => Promise<'accepted' | 'dismissed' | 'unavailable'>;
   snooze: () => void;
@@ -102,7 +104,9 @@ export function useInstallPrompt(dismissedPermanently: boolean): InstallPromptSt
 
   return {
     shouldShow,
+    isInstalled,
     isIos,
+    isMobile,
     hasNativePrompt: deferredPrompt !== null,
     triggerInstall,
     snooze,

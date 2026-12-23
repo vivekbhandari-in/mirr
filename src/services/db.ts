@@ -11,6 +11,7 @@ export interface JournalEntry {
   sealedUntil?: string; // YYYY-MM-DD (optional Time Capsule seal date)
   sketchDataUrl?: string; // Optional transparent PNG freehand sketch
   sketchPosition?: 'top' | 'bottom'; // Position of doodle relative to written text
+  annotationDataUrl?: string; // Optional transparent PNG ink/highlight drawn directly over text
   createdAt: number;
   updatedAt: number;
 }
