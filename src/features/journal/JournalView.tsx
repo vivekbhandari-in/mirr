@@ -118,11 +118,18 @@ export function JournalView({
     >
       <div style={{ ['--stagger-delay' as string]: '0ms' }} className="stagger-item">
         <TopBar
-          centerTitle="Journal"
-          activeTab="journal"
-          onToday={onBack}
-          onJournal={() => undefined}
-          onSettings={onOpenSettings}
+          leftMode="back"
+          rightMode="profile"
+          onLeft={onBack}
+          onRight={onOpenSettings}
+          centerContent={
+            <h1
+              className="font-semibold tracking-[-0.02em]"
+              style={{ fontSize: 'var(--text-lg)', color: 'var(--ink)', lineHeight: 1.25 }}
+            >
+              Journal
+            </h1>
+          }
         />
       </div>
 

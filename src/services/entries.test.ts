@@ -132,4 +132,22 @@ describe('entries service', () => {
     expect(cleared).toBeNull();
     expect(await service.getEntryByDate('2026-12-24')).toBeUndefined();
   });
+
+  it('persists sketchPosition when reordering doodle above or below text', async () => {
+    const top = await service.saveEntry({
+      date: '2026-12-24',
+      content: 'Note text',
+      sketchDataUrl: 'data:image/png;base64,xyz',
+      sketchPosition: 'top',
+    });
+    expect(top?.sketchPosition).toBe('top');
+
+    const bottom = await service.saveEntry({
+      date: '2026-12-24',
+      content: 'Note text',
+      sketchPosition: 'bottom',
+    });
+    expect(bottom?.sketchPosition).toBe('bottom');
+    expect(bottom?.sketchDataUrl).toBe('data:image/png;base64,xyz');
+  });
 });

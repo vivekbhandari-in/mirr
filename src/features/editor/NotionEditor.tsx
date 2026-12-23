@@ -2,6 +2,7 @@ import {
   Bold,
   Check,
   CheckSquare,
+  GripVertical,
   Heading,
   Highlighter,
   Italic,
@@ -93,26 +94,40 @@ interface EditableBlockProps {
   block: EditorBlock;
   isOnlyBlock: boolean;
   isActive: boolean;
+  isDragging: boolean;
+  dragOffsetY: number;
+  showDropLineBefore: boolean;
+  showDropLineAfter: boolean;
   fallbackPlaceholder: string;
   registerEl: (id: string, el: HTMLDivElement | null) => void;
+  registerRowEl: (id: string, el: HTMLDivElement | null) => void;
   onFocus: (id: string) => void;
   onInput: (id: string, el: HTMLDivElement) => void;
   onKeyDown: (id: string, event: React.KeyboardEvent<HTMLDivElement>) => void;
+  onPaste: (id: string, event: React.ClipboardEvent<HTMLDivElement>) => void;
   onToggleTodo: (id: string) => void;
   onRemoveDivider: (id: string) => void;
+  onDragHandlePointerDown: (id: string, event: React.PointerEvent<HTMLButtonElement>) => void;
 }
 
 function EditableBlock({
   block,
   isOnlyBlock,
   isActive,
+  isDragging,
+  dragOffsetY,
+  showDropLineBefore,
+  showDropLineAfter,
   fallbackPlaceholder,
   registerEl,
+  registerRowEl,
   onFocus,
   onInput,
   onKeyDown,
+  onPaste,
   onToggleTodo,
   onRemoveDivider,
+  onDragHandlePointerDown,
 }: EditableBlockProps) {
   const elRef = useRef<HTMLDivElement | null>(null);
   const lastHtmlRef = useRef<string>(block.html);
@@ -127,7 +142,6 @@ function EditableBlock({
     }
   }, [block.id, block.html]);
 
-  // Initial paint
   useEffect(() => {
     const el = elRef.current;
     if (el && el.innerHTML !== lastHtmlRef.current) {
@@ -135,9 +149,39 @@ function EditableBlock({
     }
   }, []);
 
+  const dragHandle = (
+    <button
+      type="button"
+      tabIndex={-1}
+      aria-label="Hold and slide to reorder"
+      onPointerDown={(event) => onDragHandlePointerDown(block.id, event)}
+      className="mt-[4px] flex h-7 min-h-[28px] w-6 min-w-[24px] flex-none cursor-grab touch-none items-center justify-center rounded-[6px] border-0 bg-transparent p-0 opacity-35 transition-opacity hover:opacity-100 active:cursor-grabbing"
+      style={{ color: 'var(--muted)' }}
+    >
+      <GripVertical size={15} strokeWidth={1.75} aria-hidden="true" />
+    </button>
+  );
+
+  const rowStyle: React.CSSProperties | undefined = isDragging
+    ? { transform: `translateY(${dragOffsetY}px) scale(1.01)` }
+    : undefined;
+
   if (block.type === 'divider') {
     return (
-      <div className="group flex items-center gap-2 py-2.5">
+      <div
+        ref={(node) => registerRowEl(block.id, node)}
+        data-dragging={isDragging}
+        style={rowStyle}
+        className="drag-item group relative flex items-center gap-1 py-2"
+      >
+        {showDropLineBefore && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-0 right-0 left-7 h-[2px] rounded-full"
+            style={{ backgroundColor: 'var(--pen-blue)' }}
+          />
+        )}
+        {dragHandle}
         <hr
           className="flex-1 border-0 border-t"
           style={{ borderColor: 'var(--line)' }}
@@ -146,11 +190,18 @@ function EditableBlock({
           type="button"
           onClick={() => onRemoveDivider(block.id)}
           aria-label="Remove divider"
-          className="ghost-btn flex h-7 min-h-[28px] w-7 min-w-[28px] items-center justify-center rounded-full border-0 bg-transparent opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
+          className="ghost-btn flex h-7 min-h-[28px] w-7 min-w-[28px] items-center justify-center rounded-full border-0 bg-transparent opacity-50 transition-opacity hover:opacity-100 focus:opacity-100"
           style={{ color: 'var(--muted)' }}
         >
           <Trash2 size={13} strokeWidth={1.75} aria-hidden="true" />
         </button>
+        {showDropLineAfter && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute right-0 bottom-0 left-7 h-[2px] rounded-full"
+            style={{ backgroundColor: 'var(--pen-blue)' }}
+          />
+        )}
       </div>
     );
   }
@@ -180,14 +231,16 @@ function EditableBlock({
         onInput(block.id, event.currentTarget);
       }}
       onKeyDown={(event) => onKeyDown(block.id, event)}
+      onPaste={(event) => onPaste(block.id, event)}
       className={`notion-editable min-w-0 flex-1 break-words outline-none ${meta.className}`}
       style={meta.style}
     />
   );
 
+  let inner: React.ReactNode = editable;
   if (block.type === 'todo') {
-    return (
-      <div className="flex items-start gap-2.5 py-0.5">
+    inner = (
+      <div className="flex min-w-0 flex-1 items-start gap-2.5">
         <button
           type="button"
           role="checkbox"
@@ -208,11 +261,9 @@ function EditableBlock({
         {editable}
       </div>
     );
-  }
-
-  if (block.type === 'bullet') {
-    return (
-      <div className="flex items-start gap-2.5 py-0.5 pl-1">
+  } else if (block.type === 'bullet') {
+    inner = (
+      <div className="flex min-w-0 flex-1 items-start gap-2.5 pl-1">
         <span
           aria-hidden="true"
           className="mt-[11px] h-1.5 w-1.5 flex-none rounded-full"
@@ -221,12 +272,10 @@ function EditableBlock({
         {editable}
       </div>
     );
-  }
-
-  if (block.type === 'quote') {
-    return (
+  } else if (block.type === 'quote') {
+    inner = (
       <div
-        className="my-0.5 border-l-[3px] pl-3.5"
+        className="min-w-0 flex-1 border-l-[3px] pl-3.5"
         style={{ borderColor: 'var(--ink)' }}
       >
         {editable}
@@ -236,19 +285,29 @@ function EditableBlock({
 
   return (
     <div
-      className={
-        block.type === 'h1'
-          ? 'pt-2 pb-0.5'
-          : block.type === 'h2'
-            ? 'pt-2 pb-0.5'
-            : block.type === 'h3'
-              ? 'pt-1'
-              : block.type === 'h4'
-                ? 'pt-1'
-                : 'py-0.5'
-      }
+      ref={(node) => registerRowEl(block.id, node)}
+      data-dragging={isDragging}
+      style={rowStyle}
+      className={`drag-item relative flex items-start gap-1 ${
+        block.type === 'h1' || block.type === 'h2' ? 'pt-2 pb-0.5' : 'py-0.5'
+      }`}
     >
-      {editable}
+      {showDropLineBefore && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0 right-0 left-7 h-[2px] rounded-full"
+          style={{ backgroundColor: 'var(--pen-blue)' }}
+        />
+      )}
+      {dragHandle}
+      {inner}
+      {showDropLineAfter && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute right-0 bottom-0 left-7 h-[2px] rounded-full"
+          style={{ backgroundColor: 'var(--pen-blue)' }}
+        />
+      )}
     </div>
   );
 }
@@ -265,6 +324,17 @@ function focusElAtEnd(el: HTMLDivElement | null | undefined) {
   selection.addRange(range);
 }
 
+function findEnclosingMark(node: Node | null, boundary: HTMLElement): HTMLElement | null {
+  let cur: Node | null = node;
+  while (cur && cur !== boundary) {
+    if (cur.nodeType === Node.ELEMENT_NODE && (cur as HTMLElement).tagName.toLowerCase() === 'mark') {
+      return cur as HTMLElement;
+    }
+    cur = cur.parentNode;
+  }
+  return null;
+}
+
 export function NotionEditor({
   sessionKey,
   initialMarkdown,
@@ -277,15 +347,29 @@ export function NotionEditor({
   const [activeId, setActiveId] = useState<string | null>(null);
   const [headingsOpen, setHeadingsOpen] = useState(false);
 
+  // Hold-and-slide drag reorder state
+  const [dragState, setDragState] = useState<{
+    id: string;
+    startY: number;
+    offsetY: number;
+    targetIndex: number;
+  } | null>(null);
+
   const blockElsRef = useRef<Map<string, HTMLDivElement>>(new Map());
+  const rowElsRef = useRef<Map<string, HTMLDivElement>>(new Map());
   const pendingFocusIdRef = useRef<string | null>(null);
   const blocksRef = useRef<EditorBlock[]>(blocks);
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const sessionKeyRef = useRef(sessionKey);
+  const dragRef = useRef<{
+    id: string;
+    startY: number;
+    originIndex: number;
+    targetIndex: number;
+  } | null>(null);
 
   blocksRef.current = blocks;
 
-  // Reset blocks ONLY when opening a different page/session
   useEffect(() => {
     if (sessionKeyRef.current !== sessionKey) {
       sessionKeyRef.current = sessionKey;
@@ -297,16 +381,15 @@ export function NotionEditor({
     }
   }, [sessionKey, initialMarkdown]);
 
-  // Focus newly inserted or converted block
   useEffect(() => {
     const focusId = pendingFocusIdRef.current;
     if (!focusId) return;
     pendingFocusIdRef.current = null;
-    const el = blockElsRef.current.get(focusId);
-    focusElAtEnd(el);
+    requestAnimationFrame(() => {
+      focusElAtEnd(blockElsRef.current.get(focusId));
+    });
   }, [blocks]);
 
-  // Close headings dropdown on outside click
   useEffect(() => {
     if (!headingsOpen) return;
     const handleOutside = (event: MouseEvent) => {
@@ -319,11 +402,13 @@ export function NotionEditor({
   }, [headingsOpen]);
 
   const registerEl = useCallback((id: string, el: HTMLDivElement | null) => {
-    if (el) {
-      blockElsRef.current.set(id, el);
-    } else {
-      blockElsRef.current.delete(id);
-    }
+    if (el) blockElsRef.current.set(id, el);
+    else blockElsRef.current.delete(id);
+  }, []);
+
+  const registerRowEl = useCallback((id: string, el: HTMLDivElement | null) => {
+    if (el) rowElsRef.current.set(id, el);
+    else rowElsRef.current.delete(id);
   }, []);
 
   const commitBlocks = useCallback(
@@ -336,48 +421,163 @@ export function NotionEditor({
     [onChangeMarkdown],
   );
 
+  // Global pointer move/up listeners for smooth hold-and-slide reordering
+  useEffect(() => {
+    if (!dragState) return;
+
+    const handleMove = (event: PointerEvent) => {
+      const drag = dragRef.current;
+      if (!drag) return;
+      const offsetY = event.clientY - drag.startY;
+      const currentBlocks = blocksRef.current;
+      let targetIndex = drag.originIndex;
+
+      for (let i = 0; i < currentBlocks.length; i += 1) {
+        const b = currentBlocks[i]!;
+        const rowEl = rowElsRef.current.get(b.id);
+        if (!rowEl) continue;
+        const rect = rowEl.getBoundingClientRect();
+        const midY = rect.top + rect.height / 2;
+        if (event.clientY > midY) {
+          targetIndex = i;
+        }
+      }
+      // If dragging above first block midpoint
+      const firstEl = currentBlocks[0] ? rowElsRef.current.get(currentBlocks[0].id) : null;
+      if (firstEl) {
+        const rect = firstEl.getBoundingClientRect();
+        if (event.clientY < rect.top + rect.height / 2) {
+          targetIndex = 0;
+        }
+      }
+
+      drag.targetIndex = targetIndex;
+      setDragState({
+        id: drag.id,
+        startY: drag.startY,
+        offsetY,
+        targetIndex,
+      });
+    };
+
+    const handleUp = () => {
+      const drag = dragRef.current;
+      dragRef.current = null;
+      setDragState(null);
+      if (!drag) return;
+      if (drag.originIndex === drag.targetIndex) return;
+
+      const current = [...blocksRef.current];
+      const [moved] = current.splice(drag.originIndex, 1);
+      if (!moved) return;
+      current.splice(drag.targetIndex, 0, moved);
+      commitBlocks(current);
+    };
+
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleUp);
+    window.addEventListener('pointercancel', handleUp);
+    return () => {
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleUp);
+      window.removeEventListener('pointercancel', handleUp);
+    };
+  }, [dragState !== null, commitBlocks]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleDragHandlePointerDown = useCallback(
+    (id: string, event: React.PointerEvent<HTMLButtonElement>) => {
+      event.preventDefault();
+      const originIndex = blocksRef.current.findIndex((b) => b.id === id);
+      if (originIndex === -1) return;
+      dragRef.current = {
+        id,
+        startY: event.clientY,
+        originIndex,
+        targetIndex: originIndex,
+      };
+      setDragState({
+        id,
+        startY: event.clientY,
+        offsetY: 0,
+        targetIndex: originIndex,
+      });
+    },
+    [],
+  );
+
   const handleBlockInput = useCallback(
     (id: string, el: HTMLDivElement) => {
-      const rawText = el.textContent ?? '';
-      const shortcut = detectBlockShortcut(rawText);
-
       const current = blocksRef.current;
       const idx = current.findIndex((b) => b.id === id);
       if (idx === -1) return;
+      const block = current[idx]!;
 
-      if (shortcut) {
-        if (shortcut.type === 'divider') {
-          const divider = createEmptyBlock('divider');
-          const after = createEmptyBlock('p');
+      // Normalize NBSP (\u00a0) from contentEditable so Markdown shortcuts always fire.
+      const normalizedText = (el.textContent ?? '').replace(/\u00a0/g, ' ');
+      if (block.type === 'p') {
+        const shortcut = detectBlockShortcut(normalizedText);
+        if (shortcut) {
+          if (shortcut.type === 'divider') {
+            const divider = createEmptyBlock('divider');
+            const after = createEmptyBlock('p');
+            const next = [...current];
+            next.splice(idx, 1, divider, after);
+            pendingFocusIdRef.current = after.id;
+            setActiveId(after.id);
+            commitBlocks(next);
+            return;
+          }
+          const converted: EditorBlock = {
+            ...block,
+            type: shortcut.type,
+            checked: shortcut.type === 'todo' ? false : undefined,
+            html: inlineMarkdownToHtml(shortcut.remainder),
+          };
           const next = [...current];
-          next.splice(idx, 1, divider, after);
-          pendingFocusIdRef.current = after.id;
-          setActiveId(after.id);
+          next[idx] = converted;
+          el.innerHTML = converted.html;
+          pendingFocusIdRef.current = converted.id;
           commitBlocks(next);
           return;
         }
-        const converted: EditorBlock = {
-          ...current[idx]!,
-          type: shortcut.type,
-          checked: shortcut.type === 'todo' ? false : undefined,
-          html: inlineMarkdownToHtml(shortcut.remainder),
-        };
-        const next = [...current];
-        next[idx] = converted;
-        el.innerHTML = converted.html;
-        pendingFocusIdRef.current = converted.id;
-        commitBlocks(next);
-        return;
       }
 
       const cleanHtml = sanitizeInlineHtml(el.innerHTML);
       const next = [...current];
-      next[idx] = { ...current[idx]!, html: cleanHtml };
+      next[idx] = { ...block, html: cleanHtml };
       blocksRef.current = next;
       setBlocks(next);
       onChangeMarkdown(blocksToMarkdown(next));
     },
     [commitBlocks, onChangeMarkdown],
+  );
+
+  const handlePaste = useCallback(
+    (id: string, event: React.ClipboardEvent<HTMLDivElement>) => {
+      const text = event.clipboardData.getData('text/plain');
+      if (!text.includes('\n')) return;
+
+      event.preventDefault();
+      const pastedBlocks = markdownToBlocks(text);
+      const current = blocksRef.current;
+      const idx = current.findIndex((b) => b.id === id);
+      if (idx === -1) return;
+
+      const currentPlain = (current[idx]?.html ?? '').replace(/<[^>]*>/g, '').trim();
+      const next = [...current];
+      if (currentPlain.length === 0) {
+        next.splice(idx, 1, ...pastedBlocks);
+      } else {
+        next.splice(idx + 1, 0, ...pastedBlocks);
+      }
+      const lastPasted = pastedBlocks[pastedBlocks.length - 1];
+      if (lastPasted && lastPasted.type !== 'divider') {
+        pendingFocusIdRef.current = lastPasted.id;
+        setActiveId(lastPasted.id);
+      }
+      commitBlocks(next);
+    },
+    [commitBlocks],
   );
 
   const handleBlockKeyDown = useCallback(
@@ -403,7 +603,6 @@ export function NotionEditor({
 
       if (event.key === 'Enter' && !event.shiftKey) {
         event.preventDefault();
-        // Enter on empty list/todo/quote exits back to normal paragraph
         if (
           (block.type === 'todo' || block.type === 'bullet' || block.type === 'quote') &&
           plain.trim().length === 0
@@ -520,14 +719,24 @@ export function NotionEditor({
         const selection = window.getSelection();
         if (selection && selection.rangeCount > 0 && !selection.isCollapsed) {
           const range = selection.getRangeAt(0);
-          const mark = document.createElement('mark');
-          mark.className = 'mark-highlight';
-          try {
-            range.surroundContents(mark);
-          } catch {
-            const fragment = range.extractContents();
-            mark.appendChild(fragment);
-            range.insertNode(mark);
+          const existingMark = findEnclosingMark(range.commonAncestorContainer, el);
+          if (existingMark) {
+            // Un-highlight cleanly instead of nesting <mark><mark>
+            const parent = existingMark.parentNode;
+            while (existingMark.firstChild) {
+              parent?.insertBefore(existingMark.firstChild, existingMark);
+            }
+            parent?.removeChild(existingMark);
+          } else {
+            const mark = document.createElement('mark');
+            mark.className = 'mark-highlight';
+            try {
+              range.surroundContents(mark);
+            } catch {
+              const fragment = range.extractContents();
+              mark.appendChild(fragment);
+              range.insertNode(mark);
+            }
           }
           selection.removeAllRanges();
         }
@@ -558,6 +767,7 @@ export function NotionEditor({
   );
 
   const activeBlock = blocks.find((b) => b.id === activeId);
+  const originIndex = dragState ? blocks.findIndex((b) => b.id === dragState.id) : -1;
 
   return (
     <div className="flex flex-1 flex-col gap-2.5">
@@ -739,7 +949,7 @@ export function NotionEditor({
         )}
       </div>
 
-      {/* Live Notion-like block canvas */}
+      {/* Live reorderable Notion block canvas */}
       <div
         className="flex min-h-[200px] flex-1 flex-col gap-0.5 py-1"
         onClick={(event) => {
@@ -751,21 +961,42 @@ export function NotionEditor({
           }
         }}
       >
-        {blocks.map((block) => (
-          <EditableBlock
-            key={block.id}
-            block={block}
-            isOnlyBlock={blocks.length === 1}
-            isActive={activeId === block.id}
-            fallbackPlaceholder={placeholder}
-            registerEl={registerEl}
-            onFocus={setActiveId}
-            onInput={handleBlockInput}
-            onKeyDown={handleBlockKeyDown}
-            onToggleTodo={handleToggleTodo}
-            onRemoveDivider={handleRemoveDivider}
-          />
-        ))}
+        {blocks.map((block, index) => {
+          const isDragging = dragState?.id === block.id;
+          const showDropLineBefore =
+            dragState !== null &&
+            dragState.id !== block.id &&
+            dragState.targetIndex === index &&
+            originIndex > index;
+          const showDropLineAfter =
+            dragState !== null &&
+            dragState.id !== block.id &&
+            dragState.targetIndex === index &&
+            originIndex < index;
+
+          return (
+            <EditableBlock
+              key={block.id}
+              block={block}
+              isOnlyBlock={blocks.length === 1}
+              isActive={activeId === block.id}
+              isDragging={isDragging}
+              dragOffsetY={isDragging ? dragState.offsetY : 0}
+              showDropLineBefore={showDropLineBefore}
+              showDropLineAfter={showDropLineAfter}
+              fallbackPlaceholder={placeholder}
+              registerEl={registerEl}
+              registerRowEl={registerRowEl}
+              onFocus={setActiveId}
+              onInput={handleBlockInput}
+              onKeyDown={handleBlockKeyDown}
+              onPaste={handlePaste}
+              onToggleTodo={handleToggleTodo}
+              onRemoveDivider={handleRemoveDivider}
+              onDragHandlePointerDown={handleDragHandlePointerDown}
+            />
+          );
+        })}
       </div>
     </div>
   );

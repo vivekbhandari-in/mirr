@@ -86,6 +86,20 @@ export function SketchPad({
     const canvas = canvasRef.current;
     if (!canvas || canvas.width === 0 || canvas.height === 0) return null;
     try {
+      // Detect completely erased/transparent canvas so blank PNGs aren't saved as doodles.
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        let hasVisible = false;
+        // Sample every 16th pixel alpha channel for speed
+        for (let i = 3; i < data.length; i += 64) {
+          if ((data[i] ?? 0) > 8) {
+            hasVisible = true;
+            break;
+          }
+        }
+        if (!hasVisible) return null;
+      }
       return canvas.toDataURL('image/png');
     } catch {
       return null;

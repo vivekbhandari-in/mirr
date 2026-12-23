@@ -161,11 +161,18 @@ export function SettingsView({
     >
       <div style={{ ['--stagger-delay' as string]: '0ms' }} className="stagger-item">
         <TopBar
-          centerTitle="Settings"
-          activeTab="settings"
-          onToday={onBack}
-          onJournal={onOpenJournal}
-          onSettings={() => undefined}
+          leftMode="back"
+          rightMode="calendar"
+          onLeft={onBack}
+          onRight={onOpenJournal}
+          centerContent={
+            <h1
+              className="font-semibold tracking-[-0.02em]"
+              style={{ fontSize: 'var(--text-lg)', color: 'var(--ink)', lineHeight: 1.25 }}
+            >
+              Settings
+            </h1>
+          }
         />
       </div>
 

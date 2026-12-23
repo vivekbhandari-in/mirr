@@ -93,7 +93,7 @@ export function RichPreview({
   }
 
   return (
-    <div className="flex flex-1 flex-col gap-3 overflow-y-auto py-1 pr-1">
+    <div className="flex w-full min-w-0 flex-1 flex-col gap-2.5 overflow-x-hidden py-1">
       {hasText && (
         <div className="flex flex-col gap-2">
           {lines.map((line, index) => {
@@ -187,7 +187,7 @@ export function RichPreview({
                   role="checkbox"
                   aria-checked={checked}
                   onClick={() => onToggleCheckbox?.(index)}
-                  className="ghost-btn -mx-2 flex min-h-[48px] w-[calc(100%+16px)] items-start gap-3 rounded-[14px] border-0 bg-transparent px-2 py-2.5 text-left"
+                  className="ghost-btn flex min-h-[44px] w-full min-w-0 items-start gap-2.5 rounded-[12px] border-0 bg-transparent px-1 py-1.5 text-left"
                 >
                   <span
                     aria-hidden="true"

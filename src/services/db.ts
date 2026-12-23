@@ -10,6 +10,7 @@ export interface JournalEntry {
   tags?: string[]; // Optional lightweight category tags (e.g. Work, Health)
   sealedUntil?: string; // YYYY-MM-DD (optional Time Capsule seal date)
   sketchDataUrl?: string; // Optional transparent PNG freehand sketch
+  sketchPosition?: 'top' | 'bottom'; // Position of doodle relative to written text
   createdAt: number;
   updatedAt: number;
 }

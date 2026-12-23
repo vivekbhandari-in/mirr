@@ -317,6 +317,7 @@ export function App() {
               ? todayEntry.sketchDataUrl
               : undefined
           }
+          todaySketchPosition={todayEntry?.sketchPosition ?? 'top'}
           echo={echo}
           entryDates={entryDates}
           away={editorOpen}

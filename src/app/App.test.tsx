@@ -42,18 +42,18 @@ describe('MIRR end-to-end app flow', () => {
     expect(within(homeMain).getByText('A calm evening page.')).toBeInTheDocument();
     expect(within(homeMain).getByText('Tap to edit')).toBeInTheDocument();
 
-    // Navigate to Journal via Sage Bookmark icon
-    await user.click(within(homeMain).getByRole('button', { name: 'Journal' }));
+    // Navigate to Journal via top-left Calendar icon
+    await user.click(within(homeMain).getByRole('button', { name: 'Calendar' }));
     const journalMain = screen.getByRole('main', { name: 'Journal' });
     expect(within(journalMain).getByText('A calm evening page.')).toBeInTheDocument();
 
-    // Navigate to Settings via ••• button
-    await user.click(within(journalMain).getByRole('button', { name: 'Settings' }));
+    // Navigate to Settings via top-right Profile icon
+    await user.click(within(journalMain).getByRole('button', { name: 'Profile' }));
     const settingsMain = screen.getByRole('main', { name: 'Settings' });
     expect(within(settingsMain).getByText(/not encrypted/i)).toBeInTheDocument();
 
-    // Return Home via Today pill
-    await user.click(within(settingsMain).getByRole('button', { name: 'Today' }));
+    // Return Home via Back button
+    await user.click(within(settingsMain).getByRole('button', { name: 'Back to Home' }));
     expect(screen.getByRole('main', { name: 'Home' })).toBeInTheDocument();
   });
 

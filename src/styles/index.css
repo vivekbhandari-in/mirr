@@ -488,6 +488,29 @@ details[open] .accordion-icon {
   transform: rotate(45deg);
 }
 
+/* Soft bottom fade for Home's read-only glimpse card (zero scrollbar!) */
+.glimpse-clip {
+  -webkit-mask-image: linear-gradient(to bottom, #000 76%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 76%, transparent 100%);
+}
+
+/* Reorderable block & doodle drag lift */
+.drag-item {
+  transition:
+    transform 180ms var(--ease-out),
+    box-shadow 180ms var(--ease-out),
+    opacity 150ms ease;
+}
+
+.drag-item[data-dragging='true'] {
+  z-index: 30;
+  box-shadow: var(--shadow-hover);
+  background-color: var(--card);
+  border-radius: 12px;
+  opacity: 0.96;
+  transition: none;
+}
+
 /* Placeholder styling for live Notion contentEditable blocks */
 .notion-editable:empty::before {
   content: attr(data-placeholder);

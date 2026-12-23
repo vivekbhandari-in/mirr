@@ -2,6 +2,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  GripVertical,
   Lock,
   PenTool,
   Sparkles,
@@ -59,6 +60,10 @@ export function EditorSheet({
   const [sketchDataUrl, setSketchDataUrl] = useState<string | null>(
     initialEntry?.sketchDataUrl ?? null,
   );
+  const [sketchPosition, setSketchPosition] = useState<'top' | 'bottom'>(
+    initialEntry?.sketchPosition ?? 'top',
+  );
+  const [doodleDragY, setDoodleDragY] = useState<number | null>(null);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [hasExistingEntry, setHasExistingEntry] = useState(Boolean(initialEntry));
   const [turnDirection, setTurnDirection] = useState<'next' | 'prev' | null>(null);
@@ -70,11 +75,14 @@ export function EditorSheet({
   const closingRef = useRef(false);
   const sealedUntilRef = useRef<string | null>(initialEntry?.sealedUntil ?? null);
   const sketchRef = useRef<string | null>(initialEntry?.sketchDataUrl ?? null);
+  const sketchPositionRef = useRef<'top' | 'bottom'>(initialEntry?.sketchPosition ?? 'top');
   const tagsRef = useRef<string[]>(initialEntry?.tags ?? []);
   const contentRef = useRef<string>(initialEntry?.content ?? '');
+  const doodleDragStartRef = useRef<number | null>(null);
 
   sealedUntilRef.current = sealedUntil;
   sketchRef.current = sketchDataUrl;
+  sketchPositionRef.current = sketchPosition;
   tagsRef.current = tags;
 
   const autosave = useAutosave({
@@ -88,6 +96,7 @@ export function EditorSheet({
         tags: tagsRef.current,
         sealedUntil: sealedUntilRef.current,
         sketchDataUrl: sketchRef.current,
+        sketchPosition: sketchPositionRef.current,
       }),
     onSaved: (saved, savedDate) => {
       setHasExistingEntry(Boolean(saved));
@@ -119,6 +128,7 @@ export function EditorSheet({
     const nextTags = initialEntry?.tags ?? [];
     const nextSeal = initialEntry?.sealedUntil ?? null;
     const nextSketch = initialEntry?.sketchDataUrl ?? null;
+    const nextPos = initialEntry?.sketchPosition ?? 'top';
 
     setTags(nextTags);
     tagsRef.current = nextTags;
@@ -126,6 +136,8 @@ export function EditorSheet({
     sealedUntilRef.current = nextSeal;
     setSketchDataUrl(nextSketch);
     sketchRef.current = nextSketch;
+    setSketchPosition(nextPos);
+    sketchPositionRef.current = nextPos;
     contentRef.current = initialEntry?.content ?? '';
 
     autosave.resetDraft(initialEntry?.content ?? '', initialEntry?.promptId);
@@ -154,6 +166,7 @@ export function EditorSheet({
     tags?: string[];
     sealedUntil?: string | null;
     sketchDataUrl?: string | null;
+    sketchPosition?: 'top' | 'bottom';
   }) => {
     if (!date) return;
     const nextTags = patch.tags !== undefined ? patch.tags : tagsRef.current;
@@ -161,6 +174,8 @@ export function EditorSheet({
       patch.sealedUntil !== undefined ? patch.sealedUntil : sealedUntilRef.current;
     const nextSketch =
       patch.sketchDataUrl !== undefined ? patch.sketchDataUrl : sketchRef.current;
+    const nextPos =
+      patch.sketchPosition !== undefined ? patch.sketchPosition : sketchPositionRef.current;
 
     const saved = await saveEntry({
       date,
@@ -169,9 +184,48 @@ export function EditorSheet({
       tags: nextTags,
       sealedUntil: nextSeal,
       sketchDataUrl: nextSketch,
+      sketchPosition: nextPos,
     });
     setHasExistingEntry(Boolean(saved));
     onEntrySaved(saved, date);
+  };
+
+  const handleDoodleDragStart = (event: React.PointerEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    doodleDragStartRef.current = event.clientY;
+    setDoodleDragY(0);
+
+    const handleMove = (moveEvent: PointerEvent) => {
+      const startY = doodleDragStartRef.current;
+      if (startY === null) return;
+      setDoodleDragY(moveEvent.clientY - startY);
+    };
+
+    const handleUp = (upEvent: PointerEvent) => {
+      const startY = doodleDragStartRef.current;
+      doodleDragStartRef.current = null;
+      setDoodleDragY(null);
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleUp);
+      window.removeEventListener('pointercancel', handleUp);
+      if (startY === null) return;
+
+      const delta = upEvent.clientY - startY;
+      // Slide down past 60px moves doodle below text; slide up past -60px moves above text.
+      if (sketchPositionRef.current === 'top' && delta > 60) {
+        setSketchPosition('bottom');
+        sketchPositionRef.current = 'bottom';
+        void persistMeta({ sketchPosition: 'bottom' });
+      } else if (sketchPositionRef.current === 'bottom' && delta < -60) {
+        setSketchPosition('top');
+        sketchPositionRef.current = 'top';
+        void persistMeta({ sketchPosition: 'top' });
+      }
+    };
+
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleUp);
+    window.addEventListener('pointercancel', handleUp);
   };
 
   const handleSketchChange = (nextDataUrl: string | null) => {
@@ -416,38 +470,6 @@ export function EditorSheet({
 
           <TagBar tags={tags} onChange={handleTagsChange} />
 
-          {/* Draw canvas sits directly ABOVE written text */}
-          {drawOpen && (
-            <div className="editor-mode-enter flex-none">
-              <SketchPad
-                initialDataUrl={sketchDataUrl ?? undefined}
-                onChange={handleSketchChange}
-              />
-            </div>
-          )}
-
-          {/* When Draw is collapsed, show crisp saved doodle thumbnail ABOVE the text */}
-          {!drawOpen && sketchDataUrl && (
-            <button
-              type="button"
-              onClick={() => setDrawOpen(true)}
-              aria-label="Edit saved doodle"
-              className="dot-grid-paper paper-note-btn flex flex-none flex-col gap-1.5 rounded-[18px] p-2.5 text-left"
-            >
-              <img
-                src={sketchDataUrl}
-                alt="Your saved doodle"
-                className="sketch-ink-layer max-h-[200px] w-full rounded-[12px] object-contain"
-              />
-              <span
-                className="px-1"
-                style={{ fontSize: 'var(--text-sm)', color: 'var(--muted)' }}
-              >
-                Tap to keep drawing
-              </span>
-            </button>
-          )}
-
           {sealPickerOpen && (
             <div
               className="editor-mode-enter flex flex-none flex-wrap items-center justify-between gap-3 rounded-[14px] border px-4 py-3"
@@ -546,16 +568,104 @@ export function EditorSheet({
             </div>
           )}
 
-          {/* Real-time Notion-style WYSIWYG block editor */}
-          <NotionEditor
-            sessionKey={`notion-${sessionId}-${date ?? ''}`}
-            initialMarkdown={autosave.content}
-            placeholder={placeholderText}
-            onChangeMarkdown={(nextMd) => {
-              contentRef.current = nextMd;
-              autosave.setContent(nextMd);
-            }}
-          />
+          {/* Reorderable Doodle & Notion text sections */}
+          {(() => {
+            const doodleNode = drawOpen ? (
+              <div
+                key="doodle-open"
+                data-dragging={doodleDragY !== null}
+                style={
+                  doodleDragY !== null
+                    ? { transform: `translateY(${doodleDragY}px) scale(1.01)` }
+                    : undefined
+                }
+                className="drag-item editor-mode-enter flex flex-none flex-col gap-1.5"
+              >
+                <div className="flex items-center justify-between px-1">
+                  <button
+                    type="button"
+                    onPointerDown={handleDoodleDragStart}
+                    aria-label="Hold and slide doodle up or down"
+                    className="flex h-7 min-h-[28px] cursor-grab touch-none items-center gap-1 rounded-full border-0 bg-transparent px-1 active:cursor-grabbing"
+                    style={{ fontSize: 'var(--text-sm)', color: 'var(--muted)' }}
+                  >
+                    <GripVertical size={14} strokeWidth={1.75} aria-hidden="true" />
+                    <span>
+                      Hold to move {sketchPosition === 'top' ? 'below text' : 'above text'}
+                    </span>
+                  </button>
+                </div>
+                <SketchPad
+                  initialDataUrl={sketchDataUrl ?? undefined}
+                  onChange={handleSketchChange}
+                />
+              </div>
+            ) : sketchDataUrl ? (
+              <div
+                key="doodle-thumb"
+                data-dragging={doodleDragY !== null}
+                style={
+                  doodleDragY !== null
+                    ? { transform: `translateY(${doodleDragY}px) scale(1.01)` }
+                    : undefined
+                }
+                className="drag-item dot-grid-paper flex flex-none items-stretch gap-1 rounded-[18px] border p-2"
+              >
+                <button
+                  type="button"
+                  onPointerDown={handleDoodleDragStart}
+                  aria-label="Hold and slide doodle up or down"
+                  className="flex h-auto min-h-[44px] w-7 min-w-[28px] flex-none cursor-grab touch-none items-center justify-center rounded-[10px] border-0 bg-transparent p-0 opacity-45 hover:opacity-100 active:cursor-grabbing"
+                  style={{ color: 'var(--muted)' }}
+                >
+                  <GripVertical size={15} strokeWidth={1.75} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDrawOpen(true)}
+                  aria-label="Edit saved doodle"
+                  className="flex min-w-0 flex-1 flex-col gap-1.5 rounded-[12px] border-0 bg-transparent p-1 text-left"
+                >
+                  <img
+                    src={sketchDataUrl}
+                    alt="Your saved doodle"
+                    className="sketch-ink-layer max-h-[200px] w-full rounded-[10px] object-contain"
+                  />
+                  <span
+                    className="px-1"
+                    style={{ fontSize: 'var(--text-sm)', color: 'var(--muted)' }}
+                  >
+                    Tap to draw · drag handle to move
+                  </span>
+                </button>
+              </div>
+            ) : null;
+
+            const textNode = (
+              <NotionEditor
+                key={`notion-${sessionId}-${date ?? ''}`}
+                sessionKey={`notion-${sessionId}-${date ?? ''}`}
+                initialMarkdown={autosave.content}
+                placeholder={placeholderText}
+                onChangeMarkdown={(nextMd) => {
+                  contentRef.current = nextMd;
+                  autosave.setContent(nextMd);
+                }}
+              />
+            );
+
+            return sketchPosition === 'top' ? (
+              <>
+                {doodleNode}
+                {textNode}
+              </>
+            ) : (
+              <>
+                {textNode}
+                {doodleNode}
+              </>
+            );
+          })()}
         </div>
 
         <div className="flex flex-none justify-center pt-1">

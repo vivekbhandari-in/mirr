@@ -15,6 +15,7 @@ export interface SaveEntryInput {
   tags?: string[];
   sealedUntil?: string | null;
   sketchDataUrl?: string | null;
+  sketchPosition?: 'top' | 'bottom';
 }
 
 export function isEntrySealed(
@@ -109,6 +110,10 @@ export function createEntriesService(database: MirrDatabase = db) {
       }
 
       const nextTags = input.tags !== undefined ? input.tags : existing?.tags;
+      const nextSketchPosition =
+        input.sketchPosition !== undefined
+          ? input.sketchPosition
+          : existing?.sketchPosition ?? 'top';
 
       const now = Date.now();
       const record: JournalEntry = {
@@ -119,6 +124,7 @@ export function createEntriesService(database: MirrDatabase = db) {
         tags: nextTags && nextTags.length > 0 ? nextTags : undefined,
         sealedUntil: nextSealedUntil,
         sketchDataUrl: nextSketchDataUrl,
+        sketchPosition: nextSketchPosition,
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
       };
