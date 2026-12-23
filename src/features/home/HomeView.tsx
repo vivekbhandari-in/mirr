@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { CalendarDays, CircleUserRound } from 'lucide-react';
 import { DateStrip } from '../../components/DateStrip';
 import { NoteCard } from '../../components/NoteCard';
@@ -10,6 +10,7 @@ interface HomeViewProps {
   entryDates?: ReadonlySet<string>;
   away?: boolean;
   showReminderNudge?: boolean;
+  installPrompt?: ReactNode;
   onOpenCalendar: () => void;
   onOpenSettings: () => void;
   onSelectDate: (dateKey: string) => void;
@@ -28,6 +29,7 @@ export function HomeView({
   entryDates = EMPTY_DATES,
   away = false,
   showReminderNudge = false,
+  installPrompt,
   onOpenCalendar,
   onOpenSettings,
   onSelectDate,
@@ -140,6 +142,8 @@ export function HomeView({
           onClick={onStartWriting}
         />
       </div>
+
+      {installPrompt}
     </main>
   );
 }

@@ -18,6 +18,7 @@ export interface Settings {
   reminderTime: string; // HH:MM (24-hour local time)
   theme: ThemePreference;
   hasSeenWelcome: boolean;
+  installPromptDismissed: boolean;
 }
 
 export const DEFAULT_SETTINGS_ID = 'default';
@@ -29,6 +30,7 @@ export const DEFAULT_SETTINGS: Settings = {
   reminderTime: '20:00',
   theme: 'system',
   hasSeenWelcome: false,
+  installPromptDismissed: false,
 };
 
 export class MirrDatabase extends Dexie {

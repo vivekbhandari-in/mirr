@@ -3,6 +3,8 @@ import { BottomNav } from '../components/BottomNav';
 import { Toast } from '../components/Toast';
 import { EditorSheet } from '../features/editor/EditorSheet';
 import { HomeView } from '../features/home/HomeView';
+import { InstallBanner } from '../features/install/InstallBanner';
+import { useInstallPrompt } from '../features/install/useInstallPrompt';
 import { JournalView } from '../features/journal/JournalView';
 import { SettingsView } from '../features/settings/SettingsView';
 import { WelcomeSheet } from '../features/welcome/WelcomeSheet';
@@ -173,6 +175,12 @@ export function App() {
 
   const editorOpen = editorDate !== null;
   const welcomeOpen = loaded && !settings.hasSeenWelcome;
+  const installPrompt = useInstallPrompt(settings.installPromptDismissed);
+
+  const handleDontShowInstallAgain = useCallback(() => {
+    void handleUpdateSettings({ installPromptDismissed: true });
+    showToast("Won't show that again.");
+  }, [handleUpdateSettings, showToast]);
 
   if (!loaded) {
     return (
@@ -209,6 +217,17 @@ export function App() {
           entryDates={entryDates}
           away={editorOpen}
           showReminderNudge={showReminderNudge}
+          installPrompt={
+            !welcomeOpen && !editorOpen && installPrompt.shouldShow ? (
+              <InstallBanner
+                isIos={installPrompt.isIos}
+                hasNativePrompt={installPrompt.hasNativePrompt}
+                onInstall={installPrompt.triggerInstall}
+                onLater={installPrompt.snooze}
+                onDontShowAgain={handleDontShowInstallAgain}
+              />
+            ) : null
+          }
           onOpenCalendar={() => setActiveTab('journal')}
           onOpenSettings={() => setActiveTab('settings')}
           onSelectDate={openEditor}

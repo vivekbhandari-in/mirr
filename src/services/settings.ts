@@ -59,6 +59,7 @@ export function createSettingsService(database: MirrDatabase = db) {
       ...DEFAULT_SETTINGS,
       theme: current.theme,
       hasSeenWelcome: true,
+      installPromptDismissed: current.installPromptDismissed,
     };
     await database.transaction('rw', database.entries, database.settings, async () => {
       await database.entries.clear();
