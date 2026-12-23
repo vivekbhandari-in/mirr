@@ -1,0 +1,162 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+const CHECK_INTERVAL_MS = 15 * 60 * 1000; // Check every 15 minutes while open
+
+export type UpdateCheckResult = 'updated' | 'latest' | 'unavailable';
+
+export interface AppUpdaterState {
+  updateReady: boolean;
+  checking: boolean;
+  applyUpdate: () => Promise<void>;
+  checkForUpdates: () => Promise<UpdateCheckResult>;
+}
+
+/**
+ * Keeps mobile PWAs reliably up-to-date:
+ * - Registers the service worker with skipWaiting + clientsClaim
+ * - Polls registration.update() on foreground resume, focus, online, and every 15m
+ * - Auto-reloads cleanly when a new worker activates (unless user is mid-edit)
+ * - Exposes a manual "Check for updates" trigger for Settings
+ */
+export function useAppUpdater(isEditing: boolean): AppUpdaterState {
+  const [updateReady, setUpdateReady] = useState(false);
+  const [checking, setChecking] = useState(false);
+
+  const registrationRef = useRef<ServiceWorkerRegistration | null>(null);
+  const updateSwRef = useRef<((reloadPage?: boolean) => Promise<void>) | null>(null);
+  const isEditingRef = useRef(isEditing);
+  const reloadingRef = useRef(false);
+
+  isEditingRef.current = isEditing;
+
+  const triggerReload = useCallback(() => {
+    if (reloadingRef.current) return;
+    reloadingRef.current = true;
+    window.location.reload();
+  }, []);
+
+  const applyUpdate = useCallback(async () => {
+    setUpdateReady(false);
+    if (updateSwRef.current) {
+      await updateSwRef.current(true);
+      return;
+    }
+    triggerReload();
+  }, [triggerReload]);
+
+  const checkForUpdates = useCallback(async (): Promise<UpdateCheckResult> => {
+    if (
+      typeof navigator === 'undefined' ||
+      !('serviceWorker' in navigator)
+    ) {
+      return 'unavailable';
+    }
+
+    setChecking(true);
+    try {
+      const reg =
+        registrationRef.current ?? (await navigator.serviceWorker.getRegistration());
+      if (!reg) return 'unavailable';
+      registrationRef.current = reg;
+
+      await reg.update();
+
+      if (reg.waiting || reg.installing) {
+        setUpdateReady(true);
+        return 'updated';
+      }
+      return 'latest';
+    } catch {
+      return 'unavailable';
+    } finally {
+      setChecking(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (
+      import.meta.env.MODE === 'test' ||
+      import.meta.env.DEV ||
+      typeof navigator === 'undefined' ||
+      !('serviceWorker' in navigator)
+    ) {
+      return;
+    }
+
+    let disposed = false;
+    const hadController = Boolean(navigator.serviceWorker.controller);
+
+    const handleControllerChange = () => {
+      // Only reload when replacing an existing controller (skip first install).
+      if (!hadController || disposed) return;
+      if (isEditingRef.current) {
+        setUpdateReady(true);
+      } else {
+        triggerReload();
+      }
+    };
+
+    navigator.serviceWorker.addEventListener('controllerchange', handleControllerChange);
+
+    void import('virtual:pwa-register')
+      .then(({ registerSW }) => {
+        if (disposed) return;
+        const updateSW = registerSW({
+          immediate: true,
+          onNeedRefresh() {
+            if (disposed) return;
+            if (isEditingRef.current) {
+              setUpdateReady(true);
+            } else {
+              void updateSW(true);
+            }
+          },
+          onRegisteredSW(_swUrl, registration) {
+            if (!registration || disposed) return;
+            registrationRef.current = registration;
+            // Immediately check for a newer version on app launch
+            void registration.update().catch(() => undefined);
+          },
+        });
+        updateSwRef.current = updateSW;
+      })
+      .catch(() => undefined);
+
+    const runBackgroundCheck = () => {
+      const reg = registrationRef.current;
+      if (reg) {
+        void reg.update().catch(() => undefined);
+      }
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        runBackgroundCheck();
+      }
+    };
+
+    window.addEventListener('focus', runBackgroundCheck);
+    window.addEventListener('online', runBackgroundCheck);
+    document.addEventListener('visibilitychange', handleVisibility);
+    const intervalId = window.setInterval(runBackgroundCheck, CHECK_INTERVAL_MS);
+
+    return () => {
+      disposed = true;
+      navigator.serviceWorker.removeEventListener(
+        'controllerchange',
+        handleControllerChange,
+      );
+      window.removeEventListener('focus', runBackgroundCheck);
+      window.removeEventListener('online', runBackgroundCheck);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.clearInterval(intervalId);
+    };
+  }, [triggerReload]);
+
+  return {
+    updateReady,
+    checking,
+    applyUpdate,
+    checkForUpdates,
+  };
+}

@@ -1,4 +1,4 @@
-import { CalendarPlus, Check, ChevronLeft, Download, FileJson, FileText, Lock } from 'lucide-react';
+import { CalendarPlus, Check, ChevronLeft, Download, FileJson, FileText, Lock, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import type { JournalEntry, Settings, ThemePreference } from '../../services/db';
@@ -12,10 +12,13 @@ import { hashPasscode, isValidPin } from '../../services/lock';
 import { validatePreferredName } from '../../services/settings';
 import { getTodayKey } from '../../services/date';
 import { PrivacyLockScreen } from '../lock/PrivacyLockScreen';
+import type { UpdateCheckResult } from '../pwa/useAppUpdater';
 
 interface SettingsViewProps {
   settings: Settings;
   entries: readonly JournalEntry[];
+  checkingUpdates?: boolean;
+  onCheckUpdates?: () => Promise<UpdateCheckResult>;
   onBack: () => void;
   onUpdateSettings: (patch: Partial<Omit<Settings, 'id'>>) => Promise<void>;
   onResetAllData: () => Promise<void>;
@@ -25,6 +28,8 @@ interface SettingsViewProps {
 export function SettingsView({
   settings,
   entries,
+  checkingUpdates = false,
+  onCheckUpdates,
   onBack,
   onUpdateSettings,
   onResetAllData,
@@ -124,6 +129,18 @@ export function SettingsView({
     void onUpdateSettings({ passcodeHash: null }).then(() => {
       onToast('Passcode lock removed.');
     });
+  };
+
+  const handleCheckUpdates = async () => {
+    if (!onCheckUpdates) return;
+    const result = await onCheckUpdates();
+    if (result === 'updated') {
+      onToast('Update found — tap Refresh to apply.');
+    } else if (result === 'latest') {
+      onToast("You're on the latest version.");
+    } else {
+      onToast('Updates check automatically when online.');
+    }
   };
 
   const handleConfirmWipe = async () => {
@@ -454,11 +471,34 @@ export function SettingsView({
               +
             </span>
           </summary>
-          <div className="pb-4">
+          <div className="flex flex-col gap-2 pb-4">
+            {onCheckUpdates && (
+              <button
+                type="button"
+                disabled={checkingUpdates}
+                onClick={() => void handleCheckUpdates()}
+                className="ghost-btn flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full border px-5 font-medium"
+                style={{
+                  borderColor: 'var(--line)',
+                  backgroundColor: 'transparent',
+                  color: 'var(--ink)',
+                  fontSize: 'var(--text-sm)',
+                  opacity: checkingUpdates ? 0.6 : 1,
+                }}
+              >
+                <RefreshCw
+                  size={15}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                  className={checkingUpdates ? 'animate-spin' : ''}
+                />
+                <span>{checkingUpdates ? 'Checking…' : 'Check for updates'}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setConfirmWipeOpen(true)}
-              className="flex min-h-[48px] w-full items-center justify-center rounded-full border px-5 font-medium"
+              className="ghost-btn flex min-h-[48px] w-full items-center justify-center rounded-full border px-5 font-medium"
               style={{
                 borderColor: 'var(--line)',
                 backgroundColor: 'transparent',

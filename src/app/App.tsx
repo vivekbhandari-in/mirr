@@ -7,6 +7,7 @@ import { InstallBanner } from '../features/install/InstallBanner';
 import { useInstallPrompt } from '../features/install/useInstallPrompt';
 import { JournalView } from '../features/journal/JournalView';
 import { PrivacyLockScreen } from '../features/lock/PrivacyLockScreen';
+import { useAppUpdater } from '../features/pwa/useAppUpdater';
 import { SettingsView } from '../features/settings/SettingsView';
 import { WelcomeSheet } from '../features/welcome/WelcomeSheet';
 import { getTodayKey } from '../services/date';
@@ -149,6 +150,7 @@ export function App() {
   const editorOpen = editorDate !== null;
   const welcomeOpen = loaded && !settings.hasSeenWelcome;
   const installPrompt = useInstallPrompt(settings.installPromptDismissed);
+  const appUpdater = useAppUpdater(editorOpen);
 
   // Desktop keyboard instrument shortcut: press W on Home to start writing.
   useEffect(() => {
@@ -347,6 +349,8 @@ export function App() {
         <SettingsView
           settings={settings}
           entries={entries}
+          checkingUpdates={appUpdater.checking}
+          onCheckUpdates={appUpdater.checkForUpdates}
           onBack={() => setActiveTab('home')}
           onUpdateSettings={handleUpdateSettings}
           onResetAllData={handleResetAllData}
@@ -388,6 +392,36 @@ export function App() {
           aria-hidden="true"
           className="privacy-veil pointer-events-none fixed inset-0 z-[80]"
         />
+      )}
+
+      {appUpdater.updateReady && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="toast-pill fixed top-4 left-1/2 z-[75] flex -translate-x-1/2 items-center gap-3 rounded-full border py-1.5 pr-1.5 pl-4"
+          style={{
+            top: 'calc(14px + env(safe-area-inset-top, 0px))',
+            backgroundColor: 'var(--ink)',
+            color: 'var(--bg)',
+            borderColor: 'var(--ink)',
+            boxShadow: 'var(--shadow-nav)',
+            fontSize: 'var(--text-sm)',
+          }}
+        >
+          <span className="whitespace-nowrap">Update ready</span>
+          <button
+            type="button"
+            onClick={() => void appUpdater.applyUpdate()}
+            className="min-h-[36px] min-w-0 rounded-full border-0 px-3.5 font-medium whitespace-nowrap"
+            style={{
+              backgroundColor: 'var(--bg)',
+              color: 'var(--ink)',
+              fontSize: 'var(--text-sm)',
+            }}
+          >
+            Refresh
+          </button>
+        </div>
       )}
 
       <Toast message={toastMessage} />
