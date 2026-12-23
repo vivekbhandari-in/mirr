@@ -1,0 +1,70 @@
+/* Design system tokens — docs/DESIGN.md */
+:root {
+  --bg: #f5f5f5;
+  --card: #ffffff;
+  --ink: #202020;
+  --muted: #6f6f6f;
+  --line: #e8e8e8;
+  --surface-hover: #f0f0f0;
+  --shadow-soft: 0 2px 12px rgba(0, 0, 0, 0.03), 0 12px 32px rgba(0, 0, 0, 0.025);
+  --shadow-hover: 0 6px 24px rgba(0, 0, 0, 0.055), 0 2px 8px rgba(0, 0, 0, 0.03);
+  --shadow-nav: 0 8px 28px rgba(0, 0, 0, 0.07), 0 2px 6px rgba(0, 0, 0, 0.03);
+  --reflection-fade: rgba(0, 0, 0, 0.18);
+
+  --font-sans: 'Poppins', system-ui, -apple-system, sans-serif;
+  --font-serif: 'Playfair Display', Georgia, serif;
+
+  --text-sm: 13px;
+  --text-base: 16px;
+  --text-lg: 26px;
+
+  --space-1: 8px;
+  --space-2: 16px;
+  --space-3: 24px;
+  --space-4: 32px;
+
+  --radius-card: 24px;
+  --radius-control: 16px;
+  --radius-pill: 9999px;
+
+  --ease-sheet: cubic-bezier(0.7, 0, 0.2, 1);
+  --ease-pill: cubic-bezier(0.3, 1.35, 0.5, 1);
+  --ease-calm: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-press: 150ms;
+  --duration-hover: 220ms;
+  --duration-view: 400ms;
+  --duration-nav: 450ms;
+  --duration-sheet: 550ms;
+
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #101010;
+    --card: #1b1b1b;
+    --ink: #f1f1f1;
+    --muted: #a0a0a0;
+    --line: #2c2c2c;
+    --surface-hover: #242424;
+    --shadow-soft: 0 4px 20px rgba(0, 0, 0, 0.24);
+    --shadow-hover: 0 10px 30px rgba(0, 0, 0, 0.36);
+    --shadow-nav: 0 10px 32px rgba(0, 0, 0, 0.48);
+    --reflection-fade: rgba(255, 255, 255, 0.18);
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme='dark'] {
+  --bg: #101010;
+  --card: #1b1b1b;
+  --ink: #f1f1f1;
+  --muted: #a0a0a0;
+  --line: #2c2c2c;
+  --surface-hover: #242424;
+  --shadow-soft: 0 4px 20px rgba(0, 0, 0, 0.24);
+  --shadow-hover: 0 10px 30px rgba(0, 0, 0, 0.36);
+  --shadow-nav: 0 10px 32px rgba(0, 0, 0, 0.48);
+  --reflection-fade: rgba(255, 255, 255, 0.18);
+  color-scheme: dark;
+}

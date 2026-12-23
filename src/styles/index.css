@@ -1,0 +1,174 @@
+@import 'tailwindcss';
+@import './tokens.css';
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+  }
+
+  body {
+    background-color: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: 1.6;
+    overflow: hidden;
+    overflow-x: clip;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+    color: inherit;
+  }
+
+  button {
+    cursor: pointer;
+    min-height: 48px;
+    min-width: 48px;
+    transition:
+      transform var(--duration-press) ease,
+      color var(--duration-hover) ease,
+      background-color var(--duration-hover) ease,
+      border-color var(--duration-hover) ease,
+      box-shadow var(--duration-hover) ease,
+      opacity 200ms ease;
+  }
+
+  button:active:not(:disabled) {
+    transform: scale(0.94);
+  }
+
+  button:disabled {
+    cursor: default;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  dialog::backdrop {
+    background-color: rgba(0, 0, 0, 0.42);
+    backdrop-filter: blur(2px);
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+}
+
+.font-serif-italic {
+  font-family: var(--font-serif);
+  font-style: italic;
+}
+
+.paper-card {
+  background-color: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-soft);
+}
+
+.paper-note-btn {
+  background-color: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-soft);
+}
+
+.paper-note-btn:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .paper-note-btn:hover {
+    box-shadow: var(--shadow-hover);
+    transform: translateY(-1px);
+  }
+
+  .ghost-btn:hover:not(:disabled) {
+    background-color: var(--surface-hover);
+  }
+
+  .list-row-btn:hover:not(:disabled) {
+    background-color: var(--surface-hover);
+  }
+}
+
+.view-enter {
+  animation: mirr-view-in var(--duration-view) var(--ease-calm) both;
+}
+
+@keyframes mirr-view-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.confirm-dialog[open] {
+  animation: mirr-view-in 260ms var(--ease-calm) both;
+}
+
+.nav-pill {
+  transition: transform var(--duration-nav) var(--ease-pill);
+}
+
+.nav-shell {
+  transition: transform var(--duration-nav) var(--ease-sheet);
+}
+
+.home-head {
+  transition:
+    transform var(--duration-sheet) var(--ease-sheet),
+    opacity var(--duration-view) ease;
+}
+
+.sheet-panel {
+  transition:
+    transform var(--duration-sheet) var(--ease-sheet),
+    visibility var(--duration-sheet) ease,
+    border-radius var(--duration-sheet) var(--ease-sheet);
+}
+
+.sheet-backdrop {
+  transition: opacity var(--duration-view) ease;
+}
+
+.mirror-reflection {
+  transform: scaleY(-0.78);
+  transform-origin: center top;
+  opacity: 0.14;
+  -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.9), transparent 70%);
+  mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.9), transparent 70%);
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

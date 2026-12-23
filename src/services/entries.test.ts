@@ -1,0 +1,88 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { MirrDatabase } from './db';
+import { createEntriesService } from './entries';
+
+describe('entries service', () => {
+  let db: MirrDatabase;
+  let service: ReturnType<typeof createEntriesService>;
+
+  beforeEach(() => {
+    db = new MirrDatabase(`mirr-test-${Math.random().toString(36).slice(2)}`);
+    service = createEntriesService(db);
+  });
+
+  afterEach(async () => {
+    await db.delete();
+  });
+
+  it('enforces one entry per calendar date and preserves id and createdAt on update', async () => {
+    const first = await service.saveEntry({
+      date: '2026-12-20',
+      content: 'First draft',
+      promptId: 'how-was-my-day',
+    });
+    expect(first).not.toBeNull();
+
+    const second = await service.saveEntry({
+      date: '2026-12-20',
+      content: 'Updated draft',
+    });
+    expect(second).not.toBeNull();
+    expect(second?.id).toBe(first?.id);
+    expect(second?.createdAt).toBe(first?.createdAt);
+    expect(second?.promptId).toBe('how-was-my-day');
+
+    const all = await service.getAllEntries();
+    expect(all).toHaveLength(1);
+    expect(all[0]?.content).toBe('Updated draft');
+  });
+
+  it('never creates empty or whitespace-only entries, and removes existing entry when cleared', async () => {
+    const empty = await service.saveEntry({ date: '2026-12-21', content: '   \n  ' });
+    expect(empty).toBeNull();
+    expect(await service.getAllEntries()).toHaveLength(0);
+
+    await service.saveEntry({ date: '2026-12-21', content: 'Hello page' });
+    expect(await service.getAllEntries()).toHaveLength(1);
+
+    const cleared = await service.saveEntry({ date: '2026-12-21', content: '   ' });
+    expect(cleared).toBeNull();
+    expect(await service.getAllEntries()).toHaveLength(0);
+  });
+
+  it('serializes overlapping writes so an older save cannot overwrite newer text', async () => {
+    const p1 = service.saveEntry({ date: '2026-12-22', content: 'v1 old' });
+    const p2 = service.saveEntry({ date: '2026-12-22', content: 'v2 newer' });
+    const p3 = service.saveEntry({ date: '2026-12-22', content: 'v3 latest' });
+
+    await Promise.all([p1, p2, p3]);
+
+    const saved = await service.getEntryByDate('2026-12-22');
+    expect(saved?.content).toBe('v3 latest');
+    expect(await service.getAllEntries()).toHaveLength(1);
+  });
+
+  it('serializes delete after save so a stale save cannot resurrect a deleted entry', async () => {
+    const savePromise = service.saveEntry({ date: '2026-12-23', content: 'temp' });
+    const deletePromise = service.deleteEntry('2026-12-23');
+    await Promise.all([savePromise, deletePromise]);
+
+    expect(await service.getEntryByDate('2026-12-23')).toBeUndefined();
+  });
+
+  it('counts entries per month and searches by content and date', async () => {
+    await service.saveEntry({ date: '2026-11-30', content: 'Quiet autumn walk' });
+    await service.saveEntry({ date: '2026-12-01', content: 'Morning coffee and rain' });
+    await service.saveEntry({ date: '2026-12-10', content: 'Finished reading a book' });
+
+    expect(await service.getMonthlyCount('2026-12')).toBe(2);
+    expect(await service.getMonthlyCount('2026-11')).toBe(1);
+    expect((await service.getLatestEntry())?.date).toBe('2026-12-10');
+
+    const byWord = await service.searchEntries('coffee');
+    expect(byWord.map((e) => e.date)).toEqual(['2026-12-01']);
+
+    const byDate = await service.searchEntries('2026-11');
+    expect(byDate.map((e) => e.date)).toEqual(['2026-11-30']);
+  });
+});
