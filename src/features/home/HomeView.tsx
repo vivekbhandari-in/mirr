@@ -1,16 +1,18 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { CalendarDays, CircleUserRound } from 'lucide-react';
 import { DateStrip } from '../../components/DateStrip';
 import { EchoCard } from '../../components/EchoCard';
-import { NoteCard } from '../../components/NoteCard';
+import { TagBar } from '../../components/TagBar';
+import { TopBar } from '../../components/TopBar';
 import { getDailyWhisper } from '../../data/whispers';
 import { formatDisplayDate, getCurrentWeek, getTodayKey } from '../../services/date';
 import type { EchoItem } from '../../services/echo';
+import { RichPreview } from '../editor/RichPreview';
 
 interface HomeViewProps {
   preferredName?: string;
-  todayPreview?: string;
-  todayHasSketch?: boolean;
+  todayContent?: string;
+  todayTags: readonly string[];
+  todaySketchDataUrl?: string;
   echo?: EchoItem | null;
   entryDates?: ReadonlySet<string>;
   away?: boolean;
@@ -20,6 +22,9 @@ interface HomeViewProps {
   onOpenSettings: () => void;
   onSelectDate: (dateKey: string) => void;
   onStartWriting: () => void;
+  onStartDrawing: () => void;
+  onToggleCheckbox: (lineIndex: number) => void;
+  onTagsChange: (nextTags: string[]) => void;
 }
 
 const EMPTY_DATES: ReadonlySet<string> = new Set();
@@ -30,8 +35,9 @@ function staggerStyle(delayMs: number): CSSProperties {
 
 export function HomeView({
   preferredName,
-  todayPreview,
-  todayHasSketch = false,
+  todayContent = '',
+  todayTags,
+  todaySketchDataUrl,
   echo = null,
   entryDates = EMPTY_DATES,
   away = false,
@@ -41,95 +47,41 @@ export function HomeView({
   onOpenSettings,
   onSelectDate,
   onStartWriting,
+  onStartDrawing,
+  onToggleCheckbox,
+  onTagsChange,
 }: HomeViewProps) {
   const displayName = preferredName?.trim() || 'you';
   const weekDays = getCurrentWeek();
   const todayKey = getTodayKey();
-  const todayLabel = formatDisplayDate(todayKey);
+  const monthLabel = formatDisplayDate(todayKey, { month: 'long' });
+  const yearLabel = formatDisplayDate(todayKey, { year: 'numeric' });
   const dailyWhisper = getDailyWhisper(todayKey);
+  const hasTodayContent =
+    todayContent.trim().length > 0 || Boolean(todaySketchDataUrl);
 
   return (
     <main
       aria-label="Home"
-      className="mx-auto flex w-full max-w-[660px] flex-1 flex-col gap-5 overflow-y-auto px-5 pt-4 pb-[112px] sm:gap-6 sm:px-6 md:justify-center md:gap-7 md:px-8 md:pt-8 md:pb-[124px]"
+      className="mx-auto flex w-full max-w-[780px] flex-1 flex-col overflow-hidden"
     >
-      <div className="home-head flex flex-col gap-5 md:gap-6" data-away={away}>
-        <header
-          style={staggerStyle(0)}
-          className="stagger-item grid grid-cols-[48px_1fr_48px] items-start text-center"
-        >
-          <button
-            type="button"
-            onClick={onOpenCalendar}
-            aria-label="Calendar"
-            className="ghost-btn flex items-center justify-center rounded-full border-0 bg-transparent"
-            style={{ color: 'var(--muted)' }}
-          >
-            <CalendarDays size={21} strokeWidth={1.75} aria-hidden="true" />
-          </button>
+      {/* Soft stone top tray matching reference photo */}
+      <div
+        className="home-head flex flex-none flex-col gap-3 px-4 pt-3 pb-4 sm:px-6 md:px-8 md:pt-5"
+        data-away={away}
+      >
+        <div style={staggerStyle(0)} className="stagger-item">
+          <TopBar
+            centerTitle={monthLabel}
+            centerSubtitle={yearLabel}
+            activeTab="home"
+            onToday={() => onSelectDate(todayKey)}
+            onJournal={onOpenCalendar}
+            onSettings={onOpenSettings}
+          />
+        </div>
 
-          <div className="flex min-w-0 flex-col items-center justify-center self-center pt-0.5">
-            <h1
-              aria-label={`Hey, ${displayName}`}
-              className="flex flex-wrap items-baseline justify-center gap-x-1.5"
-              style={{
-                fontSize: 'var(--text-lg)',
-                lineHeight: 1.25,
-              }}
-            >
-              <span className="greet-mask">
-                <span
-                  className="greet-word font-serif-italic"
-                  style={{
-                    ['--word-delay' as string]: '0ms',
-                    color: 'var(--muted)',
-                    fontWeight: 400,
-                  }}
-                >
-                  Hey,
-                </span>
-              </span>
-              <span className="greet-mask">
-                <span
-                  className="greet-word font-semibold tracking-[-0.025em]"
-                  style={{
-                    ['--word-delay' as string]: '90ms',
-                    color: 'var(--ink)',
-                  }}
-                >
-                  {displayName}
-                </span>
-              </span>
-            </h1>
-            <span
-              aria-hidden="true"
-              className="mirror-reflection pointer-events-none -mt-2 flex select-none items-baseline justify-center gap-x-1.5"
-              style={{
-                fontSize: 'var(--text-lg)',
-                lineHeight: 1.05,
-              }}
-            >
-              <span className="font-serif-italic" style={{ color: 'var(--muted)', fontWeight: 400 }}>
-                Hey,
-              </span>
-              <span className="font-semibold tracking-[-0.025em]" style={{ color: 'var(--ink)' }}>
-                {displayName}
-              </span>
-            </span>
-          </div>
-
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            aria-label="Settings"
-            className="ghost-btn flex items-center justify-center rounded-full border-0 bg-transparent"
-            style={{ color: 'var(--muted)' }}
-          >
-            <CircleUserRound size={22} strokeWidth={1.75} aria-hidden="true" />
-          </button>
-        </header>
-
-        <div style={staggerStyle(45)} className="stagger-item">
+        <div style={staggerStyle(40)} className="stagger-item">
           <DateStrip
             days={weekDays}
             entryDates={entryDates}
@@ -139,41 +91,135 @@ export function HomeView({
         </div>
       </div>
 
-      {showReminderNudge && (
-        <button
-          type="button"
-          onClick={onStartWriting}
-          style={{
-            ...staggerStyle(75),
-            color: 'var(--muted)',
-            fontSize: 'var(--text-base)',
-          }}
-          className="stagger-item font-serif-italic ghost-btn flex min-h-[48px] w-full items-center justify-center rounded-[16px] border-0 bg-transparent px-4 text-center"
-        >
-          Whenever you&apos;re ready, today&apos;s page is open.
-        </button>
-      )}
-
-      <div
-        style={staggerStyle(showReminderNudge ? 110 : 85)}
-        className="stagger-item flex flex-1 flex-col md:flex-none"
+      {/* Rising crisp white paper sheet with rounded-t-[32px] & subtle grab handle */}
+      <section
+        aria-label="Today's journal page"
+        style={staggerStyle(80)}
+        className="journal-sheet-surface stagger-item flex min-h-0 flex-1 flex-col overflow-y-auto rounded-t-[32px] px-5 pt-3 pb-[110px] sm:px-7 md:mx-4 md:px-10 md:pb-[116px]"
       >
-        <NoteCard
-          dateLabel={todayLabel}
-          preview={todayPreview}
-          hasSketch={todayHasSketch}
-          placeholder={dailyWhisper}
-          onClick={onStartWriting}
+        <div
+          aria-hidden="true"
+          className="mx-auto mb-4 h-1 w-10 flex-none rounded-full"
+          style={{ backgroundColor: 'var(--line)' }}
         />
-      </div>
 
-      {echo && (
-        <div style={staggerStyle(135)} className="stagger-item">
-          <EchoCard echo={echo} onOpen={onSelectDate} />
+        <div className="mb-4 flex-none">
+          <TagBar tags={todayTags} onChange={onTagsChange} />
         </div>
-      )}
 
-      {installPrompt}
+        {/* Signature animated "Hey, {name}" heading right on the paper */}
+        <div className="mb-4 flex-none">
+          <h1
+            aria-label={`Hey, ${displayName}`}
+            className="flex flex-wrap items-baseline gap-x-1.5"
+            style={{ fontSize: 'var(--text-lg)', lineHeight: 1.25 }}
+          >
+            <span className="greet-mask">
+              <span
+                className="greet-word font-serif-italic"
+                style={{
+                  ['--word-delay' as string]: '60ms',
+                  color: 'var(--muted)',
+                  fontWeight: 400,
+                }}
+              >
+                Hey,
+              </span>
+            </span>
+            <span className="greet-mask">
+              <span
+                className="greet-word font-semibold tracking-[-0.025em]"
+                style={{
+                  ['--word-delay' as string]: '140ms',
+                  color: 'var(--ink)',
+                }}
+              >
+                {displayName}
+              </span>
+            </span>
+          </h1>
+          <p
+            className="mt-0.5"
+            style={{ fontSize: 'var(--text-sm)', color: 'var(--muted)' }}
+          >
+            {formatDisplayDate(todayKey, {
+              weekday: 'long',
+              day: 'numeric',
+              month: 'long',
+            })}
+          </p>
+        </div>
+
+        {showReminderNudge && (
+          <button
+            type="button"
+            onClick={onStartWriting}
+            className="font-serif-italic mb-3 flex min-h-[44px] w-full items-center justify-start rounded-[14px] border-0 bg-transparent px-0 text-left"
+            style={{ color: 'var(--sage)', fontSize: 'var(--text-base)' }}
+          >
+            Whenever you&apos;re ready, today&apos;s page is open.
+          </button>
+        )}
+
+        {/* Live paper content — click empty area to write, checkboxes toggle right here */}
+        {hasTodayContent ? (
+          <div className="flex flex-col gap-3">
+            <RichPreview
+              content={todayContent}
+              sketchDataUrl={todaySketchDataUrl}
+              onToggleCheckbox={onToggleCheckbox}
+              onEditSketch={onStartDrawing}
+              onSwitchToWrite={onStartWriting}
+            />
+            <button
+              type="button"
+              onClick={onStartWriting}
+              aria-label={`Edit note for ${formatDisplayDate(todayKey)}`}
+              className="ghost-btn mt-1 flex min-h-[48px] w-fit items-center rounded-full border px-5"
+              style={{
+                borderColor: 'var(--line)',
+                backgroundColor: 'transparent',
+                color: 'var(--muted)',
+                fontSize: 'var(--text-sm)',
+              }}
+            >
+              Tap to continue
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={onStartWriting}
+            aria-label={`Write note for ${formatDisplayDate(todayKey)}`}
+            className="flex min-h-[220px] flex-1 flex-col items-start justify-start rounded-[20px] border-0 bg-transparent px-0 py-2 text-left"
+          >
+            <span
+              className="font-serif-italic"
+              style={{ fontSize: 'var(--text-base)', color: 'var(--muted)', lineHeight: 1.85 }}
+            >
+              {dailyWhisper}
+            </span>
+            <span
+              className="mt-4 rounded-full border px-4 py-1.5"
+              style={{
+                borderColor: 'var(--line)',
+                fontSize: 'var(--text-sm)',
+                color: 'var(--muted)',
+              }}
+            >
+              Tap to write
+            </span>
+          </button>
+        )}
+
+        {echo && (
+          <div className="mt-6 flex-none border-t pt-5" style={{ borderColor: 'var(--line)' }}>
+            <EchoCard echo={echo} onOpen={onSelectDate} />
+          </div>
+        )}
+
+        {installPrompt && <div className="mt-5 flex-none">{installPrompt}</div>}
+      </section>
     </main>
   );
 }

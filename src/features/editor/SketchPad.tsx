@@ -9,14 +9,29 @@ interface SketchPadProps {
 
 type ToolMode = 'pen' | 'eraser';
 
+interface InkOption {
+  id: string;
+  label: string;
+  color: string;
+  alpha: number;
+  widthBoost: number;
+}
+
+// Authentic pen & highlighter inks directly matching the reference journal
+const INK_OPTIONS: readonly InkOption[] = [
+  { id: 'blue', label: 'Blue pen', color: '#3457a8', alpha: 1, widthBoost: 1 },
+  { id: 'ink', label: 'Charcoal pen', color: '#1f2120', alpha: 1, widthBoost: 1 },
+  { id: 'sage', label: 'Sage pen', color: '#3f9177', alpha: 1, widthBoost: 1 },
+  { id: 'highlighter', label: 'Highlighter', color: '#e9f56a', alpha: 0.62, widthBoost: 3.4 },
+];
+
 const BRUSH_SIZES = [
-  { id: 'fine', size: 2, label: 'Fine pen' },
-  { id: 'medium', size: 4.5, label: 'Medium pen' },
-  { id: 'bold', size: 8.5, label: 'Bold pen' },
+  { id: 'fine', size: 2.2, label: 'Fine tip' },
+  { id: 'medium', size: 4, label: 'Medium tip' },
+  { id: 'bold', size: 7.5, label: 'Bold tip' },
 ] as const;
 
-const ERASER_SIZE = 22;
-const INK_COLOR = '#202020'; // Inverted gracefully in dark mode via .sketch-ink-layer
+const ERASER_SIZE = 24;
 
 export function SketchPad({ initialDataUrl, onChange }: SketchPadProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -26,7 +41,8 @@ export function SketchPad({ initialDataUrl, onChange }: SketchPadProps) {
   const hasInkRef = useRef(Boolean(initialDataUrl));
 
   const [tool, setTool] = useState<ToolMode>('pen');
-  const [brushSize, setBrushSize] = useState<number>(BRUSH_SIZES[1].size);
+  const [ink, setInk] = useState<InkOption>(INK_OPTIONS[0]!);
+  const [brushSize, setBrushSize] = useState<number>(BRUSH_SIZES[0].size);
   const [undoStack, setUndoStack] = useState<string[]>([]);
   const [redoStack, setRedoStack] = useState<string[]>([]);
   const [hasInk, setHasInk] = useState(Boolean(initialDataUrl));
@@ -65,7 +81,6 @@ export function SketchPad({ initialDataUrl, onChange }: SketchPadProps) {
     }
   }, []);
 
-  // Size canvas cleanly for devicePixelRatio while preserving existing strokes.
   useEffect(() => {
     const canvas = canvasRef.current;
     const container = containerRef.current;
@@ -76,7 +91,9 @@ export function SketchPad({ initialDataUrl, onChange }: SketchPadProps) {
       if (rect.width === 0 || rect.height === 0) return;
 
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const snapshot = hasInkRef.current ? exportDataUrl() ?? initialDataUrl ?? null : initialDataUrl ?? null;
+      const snapshot = hasInkRef.current
+        ? exportDataUrl() ?? initialDataUrl ?? null
+        : initialDataUrl ?? null;
 
       canvas.width = Math.round(rect.width * dpr);
       canvas.height = Math.round(rect.height * dpr);
@@ -118,7 +135,6 @@ export function SketchPad({ initialDataUrl, onChange }: SketchPadProps) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // Save snapshot for Undo before starting new stroke
     const before = exportDataUrl() ?? '';
     setUndoStack((prev) => [...prev.slice(-24), before]);
     setRedoStack([]);
@@ -130,14 +146,14 @@ export function SketchPad({ initialDataUrl, onChange }: SketchPadProps) {
     ctx.save();
     ctx.globalCompositeOperation =
       tool === 'eraser' ? 'destination-out' : 'source-over';
-    ctx.strokeStyle = INK_COLOR;
-    ctx.fillStyle = INK_COLOR;
-    const size = tool === 'eraser' ? ERASER_SIZE : brushSize;
+    ctx.globalAlpha = tool === 'eraser' ? 1 : ink.alpha;
+    ctx.strokeStyle = ink.color;
+    ctx.fillStyle = ink.color;
+    const size = tool === 'eraser' ? ERASER_SIZE : brushSize * ink.widthBoost;
     ctx.lineWidth = size;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    // Draw instant dot on tap
     ctx.beginPath();
     ctx.arc(pt.x, pt.y, size / 2, 0, Math.PI * 2);
     ctx.fill();
@@ -153,15 +169,15 @@ export function SketchPad({ initialDataUrl, onChange }: SketchPadProps) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // Smooth quadratic Bezier midpoint curve
     const midX = (prev.x + pt.x) / 2;
     const midY = (prev.y + pt.y) / 2;
 
     ctx.save();
     ctx.globalCompositeOperation =
       tool === 'eraser' ? 'destination-out' : 'source-over';
-    ctx.strokeStyle = INK_COLOR;
-    ctx.lineWidth = tool === 'eraser' ? ERASER_SIZE : brushSize;
+    ctx.globalAlpha = tool === 'eraser' ? 1 : ink.alpha;
+    ctx.strokeStyle = ink.color;
+    ctx.lineWidth = tool === 'eraser' ? ERASER_SIZE : brushSize * ink.widthBoost;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.beginPath();
@@ -233,19 +249,16 @@ export function SketchPad({ initialDataUrl, onChange }: SketchPadProps) {
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <div
         ref={containerRef}
-        className="relative flex min-h-[240px] flex-1 overflow-hidden rounded-[20px] border"
-        style={{
-          borderColor: 'var(--line)',
-          backgroundColor: 'var(--bg)',
-        }}
+        className="dot-grid-paper relative flex min-h-[260px] flex-1 overflow-hidden rounded-[22px] border"
+        style={{ borderColor: 'var(--line)' }}
       >
         {!hasInk && (
           <span
             aria-hidden="true"
             className="font-serif-italic pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 select-none"
-            style={{ fontSize: 'var(--text-base)', color: 'var(--muted)', opacity: 0.65 }}
+            style={{ fontSize: 'var(--text-base)', color: 'var(--muted)', opacity: 0.7 }}
           >
-            Sketch freely here…
+            Doodle on the dot grid…
           </span>
         )}
         <canvas
@@ -259,49 +272,77 @@ export function SketchPad({ initialDataUrl, onChange }: SketchPadProps) {
         />
       </div>
 
-      {/* Tactile floating monochrome drawing toolbar */}
+      {/* Floating glass-style journal ink toolbar */}
       <div
         role="toolbar"
         aria-label="Drawing tools"
-        className="flex flex-none flex-wrap items-center justify-between gap-2 rounded-[20px] border px-2 py-1.5"
+        className="flex flex-none flex-wrap items-center justify-between gap-2 rounded-[22px] border px-2.5 py-1.5"
         style={{
           borderColor: 'var(--line)',
-          backgroundColor: 'var(--bg)',
+          backgroundColor: 'var(--card-subtle)',
         }}
       >
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           <button
             type="button"
             onClick={() => setTool('pen')}
             aria-label="Pen"
             aria-pressed={tool === 'pen'}
-            className={`${tool === 'pen' ? '' : 'ghost-btn'} flex h-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-full border-0 px-3`}
+            className={`${tool === 'pen' ? '' : 'ghost-btn'} flex h-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-full border-0`}
             style={{
-              backgroundColor: tool === 'pen' ? 'var(--ink)' : 'transparent',
-              color: tool === 'pen' ? 'var(--bg)' : 'var(--ink)',
+              backgroundColor: tool === 'pen' ? 'var(--pen-blue)' : 'transparent',
+              color: tool === 'pen' ? '#ffffff' : 'var(--ink)',
             }}
           >
             <Pen size={16} strokeWidth={1.8} aria-hidden="true" />
           </button>
+
           <button
             type="button"
             onClick={() => setTool('eraser')}
             aria-label="Eraser"
             aria-pressed={tool === 'eraser'}
-            className={`${tool === 'eraser' ? '' : 'ghost-btn'} flex h-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-full border-0 px-3`}
+            className={`${tool === 'eraser' ? '' : 'ghost-btn'} flex h-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-full border-0`}
             style={{
               backgroundColor: tool === 'eraser' ? 'var(--ink)' : 'transparent',
-              color: tool === 'eraser' ? 'var(--bg)' : 'var(--ink)',
+              color: tool === 'eraser' ? 'var(--card)' : 'var(--ink)',
             }}
           >
             <Eraser size={17} strokeWidth={1.8} aria-hidden="true" />
           </button>
 
-          <span
-            aria-hidden="true"
-            className="mx-1 h-5 w-px"
-            style={{ backgroundColor: 'var(--line)' }}
-          />
+          <span aria-hidden="true" className="mx-0.5 h-5 w-px" style={{ backgroundColor: 'var(--line)' }} />
+
+          {INK_OPTIONS.map((swatch) => {
+            const active = tool === 'pen' && ink.id === swatch.id;
+            return (
+              <button
+                key={swatch.id}
+                type="button"
+                aria-label={swatch.label}
+                aria-pressed={active}
+                onClick={() => {
+                  setTool('pen');
+                  setInk(swatch);
+                }}
+                className="ghost-btn flex h-11 min-h-[44px] w-10 min-w-[40px] items-center justify-center rounded-full border-0 bg-transparent"
+              >
+                <span
+                  aria-hidden="true"
+                  className="block h-5 w-5 rounded-full transition-transform duration-150"
+                  style={{
+                    backgroundColor: swatch.color,
+                    boxShadow: active
+                      ? '0 0 0 2px var(--card), 0 0 0 4px var(--ink)'
+                      : 'inset 0 0 0 1px rgba(0,0,0,0.14)',
+                    transform: active ? 'scale(1.06)' : 'scale(1)',
+                  }}
+                />
+              </button>
+            );
+          })}
+
+          <span aria-hidden="true" className="mx-0.5 hidden h-5 w-px sm:block" style={{ backgroundColor: 'var(--line)' }} />
 
           {BRUSH_SIZES.map((preset) => {
             const active = tool === 'pen' && brushSize === preset.size;
@@ -315,16 +356,15 @@ export function SketchPad({ initialDataUrl, onChange }: SketchPadProps) {
                   setTool('pen');
                   setBrushSize(preset.size);
                 }}
-                className="ghost-btn flex h-11 min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-full border-0 bg-transparent"
+                className="ghost-btn hidden h-11 min-h-[44px] w-9 min-w-[36px] items-center justify-center rounded-full border-0 bg-transparent sm:flex"
               >
                 <span
                   aria-hidden="true"
-                  className="block rounded-full transition-transform duration-150"
+                  className="block rounded-full"
                   style={{
                     width: `${preset.size * 2 + 2}px`,
                     height: `${preset.size * 2 + 2}px`,
                     backgroundColor: active ? 'var(--ink)' : 'var(--muted)',
-                    transform: active ? 'scale(1.18)' : 'scale(1)',
                   }}
                 />
               </button>
@@ -338,7 +378,7 @@ export function SketchPad({ initialDataUrl, onChange }: SketchPadProps) {
             onClick={handleUndo}
             disabled={undoStack.length === 0}
             aria-label="Undo stroke"
-            className="ghost-btn flex h-11 min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-full border-0 bg-transparent"
+            className="ghost-btn flex h-11 min-h-[44px] w-10 min-w-[40px] items-center justify-center rounded-full border-0 bg-transparent"
             style={{
               color: 'var(--ink)',
               opacity: undoStack.length > 0 ? 1 : 0.28,
@@ -351,7 +391,7 @@ export function SketchPad({ initialDataUrl, onChange }: SketchPadProps) {
             onClick={handleRedo}
             disabled={redoStack.length === 0}
             aria-label="Redo stroke"
-            className="ghost-btn flex h-11 min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-full border-0 bg-transparent"
+            className="ghost-btn flex h-11 min-h-[44px] w-10 min-w-[40px] items-center justify-center rounded-full border-0 bg-transparent"
             style={{
               color: 'var(--ink)',
               opacity: redoStack.length > 0 ? 1 : 0.28,
@@ -364,7 +404,7 @@ export function SketchPad({ initialDataUrl, onChange }: SketchPadProps) {
             onClick={() => setConfirmClearOpen(true)}
             disabled={!hasInk}
             aria-label="Clear drawing"
-            className="ghost-btn flex h-11 min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-full border-0 bg-transparent"
+            className="ghost-btn flex h-11 min-h-[44px] w-10 min-w-[40px] items-center justify-center rounded-full border-0 bg-transparent"
             style={{
               color: 'var(--muted)',
               opacity: hasInk ? 1 : 0.28,

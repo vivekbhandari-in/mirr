@@ -28,6 +28,7 @@ describe('JournalView', () => {
         entries={[]}
         entryDates={new Set()}
         onBack={vi.fn()}
+        onOpenSettings={vi.fn()}
         onSelectDate={vi.fn()}
         onWriteToday={vi.fn()}
         onDeleteEntry={vi.fn(async () => undefined)}
@@ -45,6 +46,7 @@ describe('JournalView', () => {
         entries={ENTRIES}
         entryDates={new Set(ENTRIES.map((e) => e.date))}
         onBack={vi.fn()}
+        onOpenSettings={vi.fn()}
         onSelectDate={vi.fn()}
         onWriteToday={vi.fn()}
         onDeleteEntry={vi.fn(async () => undefined)}
@@ -76,6 +78,7 @@ describe('JournalView', () => {
         entries={[ENTRIES[0]!]}
         entryDates={new Set(['2026-12-10'])}
         onBack={vi.fn()}
+        onOpenSettings={vi.fn()}
         onSelectDate={vi.fn()}
         onWriteToday={vi.fn()}
         onDeleteEntry={onDelete}

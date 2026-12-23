@@ -7,6 +7,7 @@ export interface JournalEntry {
   date: string; // YYYY-MM-DD (local calendar date)
   content: string;
   promptId?: string;
+  tags?: string[]; // Optional lightweight category tags (e.g. Work, Health)
   sealedUntil?: string; // YYYY-MM-DD (optional Time Capsule seal date)
   sketchDataUrl?: string; // Optional transparent PNG freehand sketch
   createdAt: number;

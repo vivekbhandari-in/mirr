@@ -1,6 +1,7 @@
-import { CalendarPlus, Check, ChevronLeft, Download, FileJson, FileText, Lock, RefreshCw } from 'lucide-react';
+import { CalendarPlus, Check, Download, FileJson, FileText, Lock, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { TopBar } from '../../components/TopBar';
 import type { JournalEntry, Settings, ThemePreference } from '../../services/db';
 import {
   downloadTextFile,
@@ -20,6 +21,7 @@ interface SettingsViewProps {
   checkingUpdates?: boolean;
   onCheckUpdates?: () => Promise<UpdateCheckResult>;
   onBack: () => void;
+  onOpenJournal: () => void;
   onUpdateSettings: (patch: Partial<Omit<Settings, 'id'>>) => Promise<void>;
   onResetAllData: () => Promise<void>;
   onToast: (message: string) => void;
@@ -31,6 +33,7 @@ export function SettingsView({
   checkingUpdates = false,
   onCheckUpdates,
   onBack,
+  onOpenJournal,
   onUpdateSettings,
   onResetAllData,
   onToast,
@@ -154,28 +157,17 @@ export function SettingsView({
   return (
     <main
       aria-label="Settings"
-      className="mx-auto flex w-full max-w-[600px] flex-1 flex-col gap-5 overflow-y-auto px-5 pt-4 pb-[112px] sm:px-6 md:pt-8 md:pb-[124px]"
+      className="mx-auto flex w-full max-w-[660px] flex-1 flex-col gap-5 overflow-y-auto px-4 pt-3 pb-[112px] sm:px-6 md:pt-5 md:pb-[124px]"
     >
-      <header
-        style={{ ['--stagger-delay' as string]: '0ms' }}
-        className="stagger-item grid grid-cols-[48px_1fr_48px] items-center text-center"
-      >
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label="Back to Home"
-          className="ghost-btn flex items-center justify-center rounded-full border-0 bg-transparent"
-        >
-          <ChevronLeft size={22} strokeWidth={1.75} aria-hidden="true" />
-        </button>
-        <h1
-          className="font-semibold tracking-[-0.02em]"
-          style={{ fontSize: 'var(--text-lg)', lineHeight: 1.3 }}
-        >
-          Settings
-        </h1>
-        <span aria-hidden="true" />
-      </header>
+      <div style={{ ['--stagger-delay' as string]: '0ms' }} className="stagger-item">
+        <TopBar
+          centerTitle="Settings"
+          activeTab="settings"
+          onToday={onBack}
+          onJournal={onOpenJournal}
+          onSettings={() => undefined}
+        />
+      </div>
 
       <section
         aria-label="Profile and appearance"

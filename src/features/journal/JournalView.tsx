@@ -1,16 +1,18 @@
-import { ChevronLeft, Lock, Search, Trash2, X } from 'lucide-react';
+import { Lock, Search, Trash2, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { stripMarkdownForPreview } from '../editor/markdownFormat';
+import { TopBar } from '../../components/TopBar';
 import { formatDisplayDate, getTodayKey } from '../../services/date';
 import type { JournalEntry } from '../../services/db';
 import { isEntrySealed } from '../../services/entries';
+import { stripMarkdownForPreview } from '../editor/markdownFormat';
 import { MonthCalendar } from './MonthCalendar';
 
 interface JournalViewProps {
   entries: readonly JournalEntry[];
   entryDates: ReadonlySet<string>;
   onBack: () => void;
+  onOpenSettings: () => void;
   onSelectDate: (dateKey: string) => void;
   onUnsealEntry?: (dateKey: string) => Promise<void>;
   onWriteToday: () => void;
@@ -21,12 +23,14 @@ export function JournalView({
   entries,
   entryDates,
   onBack,
+  onOpenSettings,
   onSelectDate,
   onUnsealEntry,
   onWriteToday,
   onDeleteEntry,
 }: JournalViewProps) {
   const [query, setQuery] = useState('');
+  const [activeTag, setActiveTag] = useState<string | null>(null);
   const [calendarMonth, setCalendarMonth] = useState(() => {
     const now = new Date();
     return { year: now.getFullYear(), monthIndex: now.getMonth() };
@@ -35,16 +39,27 @@ export function JournalView({
   const [pendingUnsealEntry, setPendingUnsealEntry] = useState<JournalEntry | null>(null);
   const todayKey = getTodayKey();
 
+  const availableTags = useMemo(() => {
+    const set = new Set<string>();
+    for (const entry of entries) {
+      if (entry.tags) {
+        for (const tag of entry.tags) set.add(tag);
+      }
+    }
+    return Array.from(set).sort();
+  }, [entries]);
+
   const filteredEntries = useMemo(() => {
     const trimmed = query.trim().toLowerCase();
-    if (!trimmed) return entries;
     return entries.filter((entry) => {
+      if (activeTag && !entry.tags?.includes(activeTag)) return false;
+      if (!trimmed) return true;
       const sealed = isEntrySealed(entry, todayKey);
       if (!sealed && entry.content.toLowerCase().includes(trimmed)) return true;
       if (entry.date.includes(trimmed)) return true;
       return formatDisplayDate(entry.date).toLowerCase().includes(trimmed);
     });
-  }, [entries, query, todayKey]);
+  }, [entries, query, activeTag, todayKey]);
 
   const handlePrevMonth = () => {
     setCalendarMonth((prev) => {
@@ -94,31 +109,22 @@ export function JournalView({
     onSelectDate(target.date);
   };
 
+  const isFiltered = Boolean(query.trim() || activeTag);
+
   return (
     <main
       aria-label="Journal"
-      className="mx-auto flex w-full max-w-[660px] flex-1 flex-col gap-5 overflow-y-auto px-5 pt-4 pb-[112px] sm:px-6 md:pt-8 md:pb-[124px] lg:max-w-[960px] lg:px-8"
+      className="mx-auto flex w-full max-w-[780px] flex-1 flex-col gap-5 overflow-y-auto px-4 pt-3 pb-[112px] sm:px-6 md:pt-5 md:pb-[124px] lg:max-w-[1000px] lg:px-8"
     >
-      <header
-        style={{ ['--stagger-delay' as string]: '0ms' }}
-        className="stagger-item grid grid-cols-[48px_1fr_48px] items-center text-center"
-      >
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label="Back to Home"
-          className="ghost-btn flex items-center justify-center rounded-full border-0 bg-transparent"
-        >
-          <ChevronLeft size={22} strokeWidth={1.75} aria-hidden="true" />
-        </button>
-        <h1
-          className="font-semibold tracking-[-0.02em]"
-          style={{ fontSize: 'var(--text-lg)', lineHeight: 1.3 }}
-        >
-          Journal
-        </h1>
-        <span aria-hidden="true" />
-      </header>
+      <div style={{ ['--stagger-delay' as string]: '0ms' }} className="stagger-item">
+        <TopBar
+          centerTitle="Journal"
+          activeTab="journal"
+          onToday={onBack}
+          onJournal={() => undefined}
+          onSettings={onOpenSettings}
+        />
+      </div>
 
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[360px_1fr] lg:gap-6">
         <div
@@ -156,7 +162,8 @@ export function JournalView({
               className="min-h-[48px] w-full rounded-[16px] border py-0 pr-12 pl-11 outline-none"
               style={{
                 backgroundColor: 'var(--card)',
-                borderColor: 'var(--line)',
+                borderColor: 'var(--glass-border)',
+                boxShadow: 'var(--shadow-soft)',
                 color: 'var(--ink)',
                 fontSize: 'var(--text-base)',
               }}
@@ -174,6 +181,32 @@ export function JournalView({
             )}
           </div>
 
+          {availableTags.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by tag">
+              <button
+                type="button"
+                data-active={activeTag === null}
+                onClick={() => setActiveTag(null)}
+                className="tag-chip h-9 min-h-[36px] rounded-full px-3"
+                style={{ fontSize: 'var(--text-sm)' }}
+              >
+                All
+              </button>
+              {availableTags.map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  data-active={activeTag === tag}
+                  onClick={() => setActiveTag(activeTag === tag ? null : tag)}
+                  className="tag-chip h-9 min-h-[36px] rounded-full px-3"
+                  style={{ fontSize: 'var(--text-sm)' }}
+                >
+                  {tag}
+                </button>
+              ))}
+            </div>
+          )}
+
           {filteredEntries.length === 0 ? (
             <section
               className="paper-card stagger-item flex flex-col items-center gap-4 rounded-[24px] px-6 py-10 text-center"
@@ -183,14 +216,17 @@ export function JournalView({
                 className="font-serif-italic"
                 style={{ fontSize: 'var(--text-base)', color: 'var(--muted)' }}
               >
-                {query.trim()
+                {isFiltered
                   ? 'No page has those words. Try another.'
                   : 'Your first page is waiting.'}
               </p>
-              {query.trim() ? (
+              {isFiltered ? (
                 <button
                   type="button"
-                  onClick={() => setQuery('')}
+                  onClick={() => {
+                    setQuery('');
+                    setActiveTag(null);
+                  }}
                   className="ghost-btn min-h-[48px] rounded-full border px-6 font-medium"
                   style={{
                     borderColor: 'var(--line)',
@@ -208,7 +244,7 @@ export function JournalView({
                   className="min-h-[50px] rounded-full border-0 px-7 font-medium"
                   style={{
                     backgroundColor: 'var(--ink)',
-                    color: 'var(--bg)',
+                    color: 'var(--card)',
                     fontSize: 'var(--text-base)',
                   }}
                 >

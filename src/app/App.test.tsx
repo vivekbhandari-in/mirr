@@ -11,11 +11,10 @@ describe('MIRR end-to-end app flow', () => {
     delete document.documentElement.dataset.theme;
   });
 
-  it('shows skippable Welcome once, minimalist Home with only note card CTA, saves and persists', async () => {
+  it('shows skippable Welcome once, reference Home sheet, writes/saves/persists, and navigates via TopBar', async () => {
     const user = userEvent.setup();
     render(<App />);
 
-    // First-run welcome appears once Dexie hydrates
     expect(await screen.findByRole('dialog', { name: 'Welcome to MIRR' })).toBeInTheDocument();
     await user.type(screen.getByPlaceholderText(/what should we call you/i), 'Adnan');
     await user.click(screen.getByRole('button', { name: 'Start journaling' }));
@@ -27,41 +26,37 @@ describe('MIRR end-to-end app flow', () => {
     const homeMain = screen.getByRole('main', { name: 'Home' });
     expect(within(homeMain).getByRole('heading', { name: 'Hey, Adnan' })).toBeInTheDocument();
 
-    // Shortcuts row and Start writing button are removed
-    expect(within(homeMain).queryByRole('group', { name: 'Quick actions' })).not.toBeInTheDocument();
-    expect(within(homeMain).queryByRole('button', { name: 'Start writing' })).not.toBeInTheDocument();
-
-    // Clicking the note card directly opens the editor
+    // Tapping the paper note opens the editor
     await user.click(within(homeMain).getByRole('button', { name: /write note for/i }));
     const editor = screen.getByRole('dialog', { name: /journal entry for/i });
     const textarea = within(editor).getByRole('textbox', { name: 'Journal entry' });
     await user.type(textarea, 'A calm evening page.');
     await user.click(within(editor).getByRole('button', { name: 'Keep this page' }));
 
-    // Toast confirms save
     await waitFor(() => {
       expect(screen.getByText('Kept. This page is yours.')).toBeInTheDocument();
     });
 
-    // Home preview updates with saved text and cue switches to continuing
+    // Home white paper updates with live text and Tap to continue
     expect(within(homeMain).getByText('A calm evening page.')).toBeInTheDocument();
     expect(within(homeMain).getByText('Tap to continue')).toBeInTheDocument();
 
-    // Journal lists the saved entry
-    const nav = screen.getByRole('navigation', { name: 'Primary navigation' });
-    await user.click(within(nav).getByRole('button', { name: 'Journal' }));
+    // Navigate to Journal via Sage Bookmark icon in TopBar
+    await user.click(within(homeMain).getByRole('button', { name: 'Journal' }));
     const journalMain = screen.getByRole('main', { name: 'Journal' });
     expect(within(journalMain).getByText('A calm evening page.')).toBeInTheDocument();
 
-    // Settings allows returning Home via Back
-    await user.click(within(nav).getByRole('button', { name: 'Settings' }));
-    expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument();
-    expect(screen.getByText(/not encrypted/i)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Back to Home' }));
+    // Navigate to Settings via ••• button in TopBar
+    await user.click(within(journalMain).getByRole('button', { name: 'Settings' }));
+    const settingsMain = screen.getByRole('main', { name: 'Settings' });
+    expect(within(settingsMain).getByText(/not encrypted/i)).toBeInTheDocument();
+
+    // Return Home via Today pill
+    await user.click(within(settingsMain).getByRole('button', { name: 'Today' }));
     expect(screen.getByRole('main', { name: 'Home' })).toBeInTheDocument();
   });
 
-  it('lets user skip welcome, open optional prompts inside editor, and never saves blank entries', async () => {
+  it('lets user skip welcome, open prompts, and launch Draw mode via floating blue squiggle pill', async () => {
     const user = userEvent.setup();
     render(<App />);
 
@@ -71,11 +66,15 @@ describe('MIRR end-to-end app flow', () => {
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: 'Welcome to MIRR' })).not.toBeInTheDocument();
     });
-    const homeMain = screen.getByRole('main', { name: 'Home' });
-    expect(within(homeMain).getByRole('heading', { name: 'Hey, you' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Hey, you' })).toBeInTheDocument();
 
-    await user.click(within(homeMain).getByRole('button', { name: /write note for/i }));
+    // Tapping blue squiggle opens straight into Draw mode on the dot grid
+    await user.click(screen.getByRole('button', { name: "Draw on today's page" }));
     const editor = screen.getByRole('dialog', { name: /journal entry for/i });
+    expect(within(editor).getByLabelText('Drawing canvas')).toBeInTheDocument();
+
+    // Switch to Write mode and check Prompt button
+    await user.click(within(editor).getByRole('tab', { name: 'Write' }));
     await user.click(within(editor).getByRole('button', { name: 'Prompt' }));
     expect(
       within(editor).getByRole('group', { name: 'Optional writing prompts' }),

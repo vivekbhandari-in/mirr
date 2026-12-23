@@ -2,6 +2,7 @@ import {
   Bold,
   CheckSquare,
   Heading,
+  Highlighter,
   Italic,
   List,
   Minus,
@@ -14,6 +15,7 @@ interface FormatToolbarProps {
   onHeading: (level: HeadingLevel) => void;
   onBold: () => void;
   onItalic: () => void;
+  onHighlight: () => void;
   onCheckbox: () => void;
   onBullet: () => void;
   onQuote: () => void;
@@ -31,6 +33,7 @@ export function FormatToolbar({
   onHeading,
   onBold,
   onItalic,
+  onHighlight,
   onCheckbox,
   onBullet,
   onQuote,
@@ -58,7 +61,7 @@ export function FormatToolbar({
       className="relative flex flex-none items-center gap-1 rounded-[18px] border px-1.5 py-1"
       style={{
         borderColor: 'var(--line)',
-        backgroundColor: 'var(--bg)',
+        backgroundColor: 'var(--card-subtle)',
       }}
     >
       <button
@@ -71,7 +74,7 @@ export function FormatToolbar({
         className={`${headingsOpen ? '' : 'ghost-btn'} flex h-11 min-h-[44px] w-11 min-w-[44px] flex-none items-center justify-center rounded-[12px] border-0`}
         style={{
           backgroundColor: headingsOpen ? 'var(--ink)' : 'transparent',
-          color: headingsOpen ? 'var(--bg)' : 'var(--ink)',
+          color: headingsOpen ? 'var(--card)' : 'var(--ink)',
         }}
       >
         <Heading size={17} strokeWidth={1.8} aria-hidden="true" />
@@ -106,6 +109,21 @@ export function FormatToolbar({
           style={{ color: 'var(--ink)' }}
         >
           <Italic size={17} strokeWidth={1.8} aria-hidden="true" />
+        </button>
+
+        <button
+          type="button"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={onHighlight}
+          aria-label="Highlight"
+          title="Highlight text"
+          className="flex h-11 min-h-[44px] w-11 min-w-[44px] flex-none items-center justify-center rounded-[12px] border-0"
+          style={{
+            backgroundColor: 'var(--highlighter)',
+            color: 'var(--highlighter-text)',
+          }}
+        >
+          <Highlighter size={16} strokeWidth={1.9} aria-hidden="true" />
         </button>
 
         <button

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BottomNav } from '../components/BottomNav';
+import { FloatingActionPill } from '../components/FloatingActionPill';
 import { Toast } from '../components/Toast';
-import { EditorSheet } from '../features/editor/EditorSheet';
+import { EditorSheet, type EditorMode } from '../features/editor/EditorSheet';
+import { toggleCheckboxLine } from '../features/editor/markdownFormat';
 import { HomeView } from '../features/home/HomeView';
 import { InstallBanner } from '../features/install/InstallBanner';
 import { useInstallPrompt } from '../features/install/useInstallPrompt';
@@ -35,6 +36,7 @@ export function App() {
   const [loaded, setLoaded] = useState(false);
 
   const [editorDate, setEditorDate] = useState<string | null>(null);
+  const [editorInitialMode, setEditorInitialMode] = useState<EditorMode>('write');
   const [isLocked, setIsLocked] = useState(false);
   const [isVeiled, setIsVeiled] = useState(false);
 
@@ -93,7 +95,6 @@ export function App() {
     };
   }, [showToast]);
 
-  // Privacy veil: blur screen when app goes to background switcher.
   useEffect(() => {
     if (!loaded) return;
     const handleVisibility = () => {
@@ -121,7 +122,6 @@ export function App() {
   );
   const echo = useMemo(() => findEchoEntry(entries, todayKey), [entries, todayKey]);
 
-  // Chronological unsealed written pages for smooth page-flip reading.
   const browsableDates = useMemo(() => {
     return entries
       .filter((entry) => !isEntrySealed(entry, todayKey))
@@ -143,7 +143,8 @@ export function App() {
     !todayEntry &&
     isPastReminderTime(settings.reminderTime);
 
-  const openEditor = useCallback((dateKey: string) => {
+  const openEditor = useCallback((dateKey: string, mode: EditorMode = 'write') => {
+    setEditorInitialMode(mode);
     setEditorDate(dateKey);
   }, []);
 
@@ -152,7 +153,6 @@ export function App() {
   const installPrompt = useInstallPrompt(settings.installPromptDismissed);
   const appUpdater = useAppUpdater(editorOpen);
 
-  // Desktop keyboard instrument shortcut: press W on Home to start writing.
   useEffect(() => {
     if (!loaded || activeTab !== 'home' || editorOpen || welcomeOpen || isLocked) {
       return;
@@ -166,7 +166,7 @@ export function App() {
       }
       if (event.key.toLowerCase() === 'w') {
         event.preventDefault();
-        openEditor(todayKey);
+        openEditor(todayKey, 'write');
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -180,6 +180,48 @@ export function App() {
       return [saved, ...without].sort((a, b) => b.date.localeCompare(a.date));
     });
   }, []);
+
+  const handleHomeToggleCheckbox = useCallback(
+    (lineIndex: number) => {
+      if (!todayEntry) return;
+      const nextContent = toggleCheckboxLine(todayEntry.content, lineIndex);
+      void entriesService
+        .saveEntry({
+          date: todayEntry.date,
+          content: nextContent,
+          promptId: todayEntry.promptId,
+          tags: todayEntry.tags,
+          sealedUntil: todayEntry.sealedUntil,
+          sketchDataUrl: todayEntry.sketchDataUrl,
+        })
+        .then((saved) => handleEntrySaved(saved, todayEntry.date));
+    },
+    [todayEntry, handleEntrySaved],
+  );
+
+  const handleHomeTagsChange = useCallback(
+    (nextTags: string[]) => {
+      if (!todayEntry) {
+        // Save a subtle tag draft only when user adds text/sketch, OR persist immediately
+        // if entry exists. Keep empty-entry invariant by storing on existing entry only.
+        if (nextTags.length > 0) {
+          showToast('Start writing to save tags on today\'s page.');
+        }
+        return;
+      }
+      void entriesService
+        .saveEntry({
+          date: todayEntry.date,
+          content: todayEntry.content,
+          promptId: todayEntry.promptId,
+          tags: nextTags,
+          sealedUntil: todayEntry.sealedUntil,
+          sketchDataUrl: todayEntry.sketchDataUrl,
+        })
+        .then((saved) => handleEntrySaved(saved, todayEntry.date));
+    },
+    [todayEntry, handleEntrySaved, showToast],
+  );
 
   const handleUnsealEntry = useCallback(
     async (dateKey: string) => {
@@ -288,7 +330,7 @@ export function App() {
             aria-hidden="true"
             data-pulsing="true"
             className="status-dot h-1.5 w-1.5 rounded-full"
-            style={{ backgroundColor: 'var(--muted)' }}
+            style={{ backgroundColor: 'var(--sage)' }}
           />
           <span className="sr-only">Loading your journal</span>
         </main>
@@ -303,14 +345,21 @@ export function App() {
       {activeTab === 'home' && (
         <HomeView
           preferredName={settings.preferredName}
-          todayPreview={
+          todayContent={
             todayEntry && !isEntrySealed(todayEntry, todayKey)
               ? todayEntry.content
+              : ''
+          }
+          todayTags={
+            todayEntry && !isEntrySealed(todayEntry, todayKey)
+              ? todayEntry.tags ?? []
+              : []
+          }
+          todaySketchDataUrl={
+            todayEntry && !isEntrySealed(todayEntry, todayKey)
+              ? todayEntry.sketchDataUrl
               : undefined
           }
-          todayHasSketch={Boolean(
-            todayEntry && !isEntrySealed(todayEntry, todayKey) && todayEntry.sketchDataUrl,
-          )}
           echo={echo}
           entryDates={entryDates}
           away={editorOpen}
@@ -328,8 +377,11 @@ export function App() {
           }
           onOpenCalendar={() => setActiveTab('journal')}
           onOpenSettings={() => setActiveTab('settings')}
-          onSelectDate={openEditor}
-          onStartWriting={() => openEditor(todayKey)}
+          onSelectDate={(dateKey) => openEditor(dateKey, 'write')}
+          onStartWriting={() => openEditor(todayKey, 'write')}
+          onStartDrawing={() => openEditor(todayKey, 'draw')}
+          onToggleCheckbox={handleHomeToggleCheckbox}
+          onTagsChange={handleHomeTagsChange}
         />
       )}
 
@@ -338,9 +390,10 @@ export function App() {
           entries={entries}
           entryDates={entryDates}
           onBack={() => setActiveTab('home')}
-          onSelectDate={openEditor}
+          onOpenSettings={() => setActiveTab('settings')}
+          onSelectDate={(dateKey) => openEditor(dateKey, 'write')}
           onUnsealEntry={handleUnsealEntry}
-          onWriteToday={() => openEditor(todayKey)}
+          onWriteToday={() => openEditor(todayKey, 'write')}
           onDeleteEntry={handleDeleteEntry}
         />
       )}
@@ -352,15 +405,16 @@ export function App() {
           checkingUpdates={appUpdater.checking}
           onCheckUpdates={appUpdater.checkForUpdates}
           onBack={() => setActiveTab('home')}
+          onOpenJournal={() => setActiveTab('journal')}
           onUpdateSettings={handleUpdateSettings}
           onResetAllData={handleResetAllData}
           onToast={showToast}
         />
       )}
 
-      <BottomNav
-        activeTab={activeTab}
-        onSelect={setActiveTab}
+      <FloatingActionPill
+        onWrite={() => openEditor(todayKey, 'write')}
+        onDraw={() => openEditor(todayKey, 'draw')}
         hidden={editorOpen || welcomeOpen || isLocked}
       />
 
@@ -368,12 +422,13 @@ export function App() {
         open={editorOpen}
         date={editorDate}
         initialEntry={activeEditorEntry}
+        initialMode={editorInitialMode}
         prevDate={prevDate}
         nextDate={nextDate}
         saveEntry={(input) => entriesService.saveEntry(input)}
         onEntrySaved={handleEntrySaved}
         onDeleteEntry={handleDeleteEntry}
-        onNavigateDate={openEditor}
+        onNavigateDate={(dateKey) => openEditor(dateKey, editorInitialMode)}
         onClose={handleEditorClose}
       />
 
@@ -402,7 +457,7 @@ export function App() {
           style={{
             top: 'calc(14px + env(safe-area-inset-top, 0px))',
             backgroundColor: 'var(--ink)',
-            color: 'var(--bg)',
+            color: 'var(--card)',
             borderColor: 'var(--ink)',
             boxShadow: 'var(--shadow-nav)',
             fontSize: 'var(--text-sm)',
@@ -414,7 +469,7 @@ export function App() {
             onClick={() => void appUpdater.applyUpdate()}
             className="min-h-[36px] min-w-0 rounded-full border-0 px-3.5 font-medium whitespace-nowrap"
             style={{
-              backgroundColor: 'var(--bg)',
+              backgroundColor: 'var(--card)',
               color: 'var(--ink)',
               fontSize: 'var(--text-sm)',
             }}

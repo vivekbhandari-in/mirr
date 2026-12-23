@@ -275,6 +275,68 @@
   }
 }
 
+/* Organic lime-yellow highlighter marker wash */
+.mark-highlight {
+  background-color: var(--highlighter);
+  color: var(--highlighter-text);
+  border-radius: 5px;
+  padding: 0 4px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+/* Tactile dot-grid stationery paper for doodles & sketches */
+.dot-grid-paper {
+  background-color: var(--card);
+  background-image: radial-gradient(var(--dot-grid) 1.15px, transparent 1.15px);
+  background-size: 16px 16px;
+}
+
+/* Frosted floating bottom pill (+ | blue squiggle) */
+.glass-pill {
+  background-color: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-nav);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+/* Crisp white paper sheet rising over soft stone tray */
+.journal-sheet-surface {
+  background-color: var(--card);
+  box-shadow: var(--shadow-sheet);
+  border: 1px solid rgba(31, 33, 32, 0.04);
+}
+
+/* Subtle top-right sage bookmark button */
+.sage-circle-btn {
+  background-color: var(--card);
+  color: var(--sage);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-soft);
+}
+
+/* Soft circular/pill header controls matching reference */
+.header-pill-btn {
+  background-color: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-soft);
+}
+
+/* Tag chip dot */
+.tag-chip {
+  background-color: var(--card-subtle);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.tag-chip[data-active='true'] {
+  background-color: var(--sage-soft);
+  border-color: transparent;
+  color: var(--ink);
+}
+
 /* Faint monochrome cotton-paper grain (static layer — zero GPU churn) */
 .paper-grain {
   pointer-events: none;
@@ -350,20 +412,9 @@
   transition: opacity 160ms ease;
 }
 
-/* Theme-adaptive monochrome ink for transparent PNG sketches */
+/* Color sketches stay true to ink color in both light and dark modes */
 .sketch-ink-layer {
-  filter: none;
   transition: opacity 220ms var(--ease-out);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) .sketch-ink-layer {
-    filter: invert(0.92);
-  }
-}
-
-:root[data-theme='dark'] .sketch-ink-layer {
-  filter: invert(0.92);
 }
 
 /* Segmented mode slider pill (Write / Draw / Preview) */

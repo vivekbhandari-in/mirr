@@ -17,6 +17,7 @@ import { getDailyWhisper } from '../../data/whispers';
 import { addDaysToKey, formatDisplayDate, getTodayKey } from '../../services/date';
 import type { JournalEntry } from '../../services/db';
 import type { SaveEntryInput } from '../../services/entries';
+import { TagBar } from '../../components/TagBar';
 import { FormatToolbar } from './FormatToolbar';
 import {
   applyHeading,
@@ -32,7 +33,7 @@ import { RichPreview } from './RichPreview';
 import { SketchPad } from './SketchPad';
 import { useAutosave } from './useAutosave';
 
-type EditorMode = 'write' | 'draw' | 'preview';
+export type EditorMode = 'write' | 'draw' | 'preview';
 
 const MODES: readonly { id: EditorMode; label: string }[] = [
   { id: 'write', label: 'Write' },
@@ -44,6 +45,7 @@ interface EditorSheetProps {
   open: boolean;
   date: string | null;
   initialEntry: JournalEntry | undefined;
+  initialMode?: EditorMode;
   initialPromptId?: string;
   showPromptsInitially?: boolean;
   prevDate?: string | null;
@@ -59,6 +61,7 @@ export function EditorSheet({
   open,
   date,
   initialEntry,
+  initialMode = 'write',
   initialPromptId,
   showPromptsInitially = false,
   prevDate = null,
@@ -69,9 +72,10 @@ export function EditorSheet({
   onNavigateDate,
   onClose,
 }: EditorSheetProps) {
-  const [mode, setMode] = useState<EditorMode>('write');
+  const [mode, setMode] = useState<EditorMode>(initialMode);
   const [promptsOpen, setPromptsOpen] = useState(showPromptsInitially);
   const [sealPickerOpen, setSealPickerOpen] = useState(false);
+  const [tags, setTags] = useState<string[]>(initialEntry?.tags ?? []);
   const [sealedUntil, setSealedUntil] = useState<string | null>(
     initialEntry?.sealedUntil ?? null,
   );
@@ -88,9 +92,11 @@ export function EditorSheet({
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const sealedUntilRef = useRef<string | null>(initialEntry?.sealedUntil ?? null);
   const sketchRef = useRef<string | null>(initialEntry?.sketchDataUrl ?? null);
+  const tagsRef = useRef<string[]>(initialEntry?.tags ?? []);
 
   sealedUntilRef.current = sealedUntil;
   sketchRef.current = sketchDataUrl;
+  tagsRef.current = tags;
 
   const autosave = useAutosave({
     date,
@@ -100,6 +106,7 @@ export function EditorSheet({
     saveFn: (input) =>
       saveEntry({
         ...input,
+        tags: tagsRef.current,
         sealedUntil: sealedUntilRef.current,
         sketchDataUrl: sketchRef.current,
       }),
@@ -112,10 +119,12 @@ export function EditorSheet({
   useEffect(() => {
     if (open && date) {
       closingRef.current = false;
-      setMode('write');
+      setMode(initialMode);
       setHasExistingEntry(Boolean(initialEntry));
       setPromptsOpen(showPromptsInitially || Boolean(initialPromptId));
       setSealPickerOpen(false);
+      setTags(initialEntry?.tags ?? []);
+      tagsRef.current = initialEntry?.tags ?? [];
       setSealedUntil(initialEntry?.sealedUntil ?? null);
       sealedUntilRef.current = initialEntry?.sealedUntil ?? null;
       setSketchDataUrl(initialEntry?.sketchDataUrl ?? null);
@@ -124,14 +133,16 @@ export function EditorSheet({
         initialEntry?.content ?? '',
         initialPromptId ?? initialEntry?.promptId,
       );
-      const timer = window.setTimeout(() => {
-        textareaRef.current?.focus();
-      }, 260);
-      return () => window.clearTimeout(timer);
+      if (initialMode === 'write') {
+        const timer = window.setTimeout(() => {
+          textareaRef.current?.focus();
+        }, 260);
+        return () => window.clearTimeout(timer);
+      }
     }
     return undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, date, initialEntry?.id, initialPromptId, showPromptsInitially]);
+  }, [open, date, initialEntry?.id, initialMode, initialPromptId, showPromptsInitially]);
 
   const applyFormatResult = (result: FormatResult) => {
     autosave.setContent(result.value);
@@ -162,6 +173,29 @@ export function EditorSheet({
 
   const handleItalic = () => {
     withSelection((val, start, end) => toggleWrap(val, { start, end }, '*'));
+  };
+
+  const handleHighlight = () => {
+    withSelection((val, start, end) => toggleWrap(val, { start, end }, '=='));
+  };
+
+  const handleTagsChange = (nextTags: string[]) => {
+    setTags(nextTags);
+    tagsRef.current = nextTags;
+    if (!date) return;
+    if (autosave.content.trim().length > 0 || Boolean(sketchRef.current)) {
+      void saveEntry({
+        date,
+        content: autosave.content,
+        promptId: autosave.promptId,
+        tags: nextTags,
+        sealedUntil: sealedUntilRef.current,
+        sketchDataUrl: sketchRef.current,
+      }).then((saved) => {
+        setHasExistingEntry(Boolean(saved));
+        onEntrySaved(saved, date);
+      });
+    }
   };
 
   const handleCheckbox = () => {
@@ -621,11 +655,14 @@ export function EditorSheet({
                 onHeading={handleHeading}
                 onBold={handleBold}
                 onItalic={handleItalic}
+                onHighlight={handleHighlight}
                 onCheckbox={handleCheckbox}
                 onBullet={handleBullet}
                 onQuote={handleQuote}
                 onDivider={handleDivider}
               />
+
+              <TagBar tags={tags} onChange={handleTagsChange} />
 
               {activePrompt && (
                 <div className="flex flex-none items-center justify-between gap-2">

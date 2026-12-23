@@ -22,6 +22,7 @@ export function DateStrip({
       {days.map((day) => {
         const hasEntry = entryDates.has(day.key);
         const isHighlighted = selectedDate ? selectedDate === day.key : day.isToday;
+        const singleLetter = day.weekdayShort.slice(0, 1).toUpperCase();
 
         return (
           <button
@@ -31,38 +32,38 @@ export function DateStrip({
             aria-label={`${day.weekdayShort} ${day.dayNumber}${day.isToday ? ', today' : ''}${hasEntry ? ', has entry' : ''}`}
             aria-current={day.isToday ? 'date' : undefined}
             onClick={() => onSelectDate(day.key)}
-            className={`${!isHighlighted && !day.isFuture ? 'ghost-btn' : ''} flex min-w-0 flex-col items-center justify-center gap-1 rounded-[16px] px-0 py-2`}
+            className={`${!isHighlighted && !day.isFuture ? 'ghost-btn' : ''} mx-auto flex min-h-[62px] w-full max-w-[52px] min-w-0 flex-col items-center justify-center gap-1 rounded-[18px] px-0 py-2`}
             style={{
               backgroundColor: isHighlighted ? 'var(--card)' : 'transparent',
-              border: isHighlighted ? '1px solid var(--line)' : '1px solid transparent',
+              border: isHighlighted ? '1px solid var(--glass-border)' : '1px solid transparent',
               boxShadow: isHighlighted ? 'var(--shadow-soft)' : 'none',
-              opacity: day.isFuture ? 0.34 : 1,
-              lineHeight: 1.25,
+              opacity: day.isFuture ? 0.36 : 1,
+              lineHeight: 1.2,
             }}
           >
             <span
+              className="font-medium"
               style={{
                 fontSize: 'var(--text-sm)',
-                color: 'var(--muted)',
+                color: isHighlighted ? 'var(--muted)' : 'var(--muted)',
               }}
             >
-              {day.weekdayShort}
+              {singleLetter}
             </span>
             <span
-              className={day.isToday ? 'font-semibold tabular-nums' : 'font-normal tabular-nums'}
+              className={isHighlighted ? 'font-semibold tabular-nums' : 'font-medium tabular-nums'}
               style={{
                 fontSize: 'var(--text-base)',
-                color: 'var(--ink)',
+                color: isHighlighted ? 'var(--ink)' : 'var(--muted)',
               }}
             >
               {day.dayNumber}
             </span>
             <span
               aria-hidden="true"
-              className="mt-0.5 block h-1.5 w-1.5 rounded-full"
+              className="block h-1.5 w-1.5 rounded-full"
               style={{
-                border: hasEntry ? '1px solid var(--ink)' : '1px solid var(--muted)',
-                backgroundColor: hasEntry ? 'var(--ink)' : 'transparent',
+                backgroundColor: hasEntry ? 'var(--sage)' : 'transparent',
               }}
             />
           </button>

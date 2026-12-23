@@ -12,6 +12,7 @@ export interface SaveEntryInput {
   date: string;
   content: string;
   promptId?: string;
+  tags?: string[];
   sealedUntil?: string | null;
   sketchDataUrl?: string | null;
 }
@@ -107,12 +108,15 @@ export function createEntriesService(database: MirrDatabase = db) {
         return null;
       }
 
+      const nextTags = input.tags !== undefined ? input.tags : existing?.tags;
+
       const now = Date.now();
       const record: JournalEntry = {
         id: existing?.id ?? generateId(),
         date: input.date,
         content: input.content,
         promptId: input.promptId ?? existing?.promptId,
+        tags: nextTags && nextTags.length > 0 ? nextTags : undefined,
         sealedUntil: nextSealedUntil,
         sketchDataUrl: nextSketchDataUrl,
         createdAt: existing?.createdAt ?? now,

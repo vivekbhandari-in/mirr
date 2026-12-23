@@ -18,8 +18,8 @@ export default defineConfig({
         short_name: 'MIRR',
         description:
           'A private, minimalist local-first journal. Meet yourself on every page.',
-        theme_color: '#F5F5F5',
-        background_color: '#F5F5F5',
+        theme_color: '#E9ECEA',
+        background_color: '#E9ECEA',
         display: 'standalone',
         orientation: 'portrait-primary',
         start_url: '/',

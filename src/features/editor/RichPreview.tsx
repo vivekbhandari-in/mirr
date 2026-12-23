@@ -4,18 +4,18 @@ import type { ReactNode } from 'react';
 interface RichPreviewProps {
   content: string;
   sketchDataUrl?: string;
-  onToggleCheckbox: (lineIndex: number) => void;
-  onEditSketch: () => void;
-  onSwitchToWrite: () => void;
+  onToggleCheckbox?: (lineIndex: number) => void;
+  onEditSketch?: () => void;
+  onSwitchToWrite?: () => void;
 }
 
 /**
- * Parses **bold** and *italic* inline tokens safely into React nodes
- * without dangerouslySetInnerHTML.
+ * Parses ==highlight==, **bold**, and *italic* inline tokens safely
+ * into React nodes without dangerouslySetInnerHTML.
  */
 function renderInline(text: string): ReactNode[] {
   const tokens: ReactNode[] = [];
-  const pattern = /(\*\*[^*]+\*\*|\*[^*]+\*)/g;
+  const pattern = /(==[^=]+==|\*\*[^*]+\*\*|\*[^*]+\*)/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null = pattern.exec(text);
   let keyIdx = 0;
@@ -25,7 +25,13 @@ function renderInline(text: string): ReactNode[] {
       tokens.push(text.slice(lastIndex, match.index));
     }
     const raw = match[0];
-    if (raw.startsWith('**') && raw.endsWith('**')) {
+    if (raw.startsWith('==') && raw.endsWith('==')) {
+      tokens.push(
+        <mark key={`m-${keyIdx}`} className="mark-highlight font-medium">
+          {raw.slice(2, -2)}
+        </mark>,
+      );
+    } else if (raw.startsWith('**') && raw.endsWith('**')) {
       tokens.push(
         <strong key={`b-${keyIdx}`} className="font-semibold">
           {raw.slice(2, -2)}
@@ -68,24 +74,26 @@ export function RichPreview({
         >
           Nothing on this page yet.
         </p>
-        <button
-          type="button"
-          onClick={onSwitchToWrite}
-          className="ghost-btn min-h-[48px] rounded-full border px-6"
-          style={{
-            borderColor: 'var(--line)',
-            color: 'var(--ink)',
-            fontSize: 'var(--text-sm)',
-          }}
-        >
-          Start writing
-        </button>
+        {onSwitchToWrite && (
+          <button
+            type="button"
+            onClick={onSwitchToWrite}
+            className="ghost-btn min-h-[48px] rounded-full border px-6"
+            style={{
+              borderColor: 'var(--line)',
+              color: 'var(--ink)',
+              fontSize: 'var(--text-sm)',
+            }}
+          >
+            Start writing
+          </button>
+        )}
       </div>
     );
   }
 
   return (
-    <div className="flex flex-1 flex-col gap-3 overflow-y-auto py-2 pr-1">
+    <div className="flex flex-1 flex-col gap-3 overflow-y-auto py-1 pr-1">
       {hasText && (
         <div className="flex flex-col gap-2">
           {lines.map((line, index) => {
@@ -178,7 +186,7 @@ export function RichPreview({
                   type="button"
                   role="checkbox"
                   aria-checked={checked}
-                  onClick={() => onToggleCheckbox(index)}
+                  onClick={() => onToggleCheckbox?.(index)}
                   className="ghost-btn -mx-2 flex min-h-[48px] w-[calc(100%+16px)] items-start gap-3 rounded-[14px] border-0 bg-transparent px-2 py-2.5 text-left"
                 >
                   <span
@@ -186,9 +194,9 @@ export function RichPreview({
                     data-checked={checked}
                     className="rich-check-box mt-0.5 flex h-5 w-5 flex-none items-center justify-center rounded-[6px] border"
                     style={{
-                      borderColor: checked ? 'var(--ink)' : 'var(--muted)',
-                      backgroundColor: checked ? 'var(--ink)' : 'transparent',
-                      color: 'var(--bg)',
+                      borderColor: checked ? 'var(--sage)' : 'var(--muted)',
+                      backgroundColor: checked ? 'var(--sage)' : 'transparent',
+                      color: '#ffffff',
                     }}
                   >
                     {checked && <Check size={13} strokeWidth={2.5} />}
@@ -219,7 +227,7 @@ export function RichPreview({
                   <span
                     aria-hidden="true"
                     className="mt-[11px] h-1.5 w-1.5 flex-none rounded-full"
-                    style={{ backgroundColor: 'var(--ink)' }}
+                    style={{ backgroundColor: 'var(--pen-blue)' }}
                   />
                   <span>{renderInline(bulletMatch[1] ?? '')}</span>
                 </div>
@@ -233,7 +241,7 @@ export function RichPreview({
                   key={`qt-${index}`}
                   className="font-serif-italic border-l-2 pl-4"
                   style={{
-                    borderColor: 'var(--line)',
+                    borderColor: 'var(--sage)',
                     fontSize: 'var(--text-base)',
                     lineHeight: 1.75,
                     color: 'var(--muted)',
@@ -266,15 +274,17 @@ export function RichPreview({
           type="button"
           onClick={onEditSketch}
           aria-label="Edit sketch"
-          className="paper-note-btn mt-2 flex w-full flex-col gap-2 rounded-[20px] p-3 text-left"
+          className="dot-grid-paper paper-note-btn mt-2 flex w-full flex-col gap-2 rounded-[20px] p-3 text-left"
         >
-          <span
-            className="flex items-center gap-1.5 px-1"
-            style={{ fontSize: 'var(--text-sm)', color: 'var(--muted)' }}
-          >
-            <PenTool size={13} strokeWidth={1.75} aria-hidden="true" />
-            <span>Sketch · tap to edit</span>
-          </span>
+          {onEditSketch && (
+            <span
+              className="flex items-center gap-1.5 px-1"
+              style={{ fontSize: 'var(--text-sm)', color: 'var(--muted)' }}
+            >
+              <PenTool size={13} strokeWidth={1.75} aria-hidden="true" style={{ color: 'var(--pen-blue)' }} />
+              <span>Doodle · tap to edit</span>
+            </span>
+          )}
           <img
             src={sketchDataUrl}
             alt="Freehand sketch attached to this journal page"

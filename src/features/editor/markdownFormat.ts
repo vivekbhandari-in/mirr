@@ -194,6 +194,7 @@ export function stripMarkdownForPreview(text: string): string {
     .replace(/^-\s+/gm, '• ')
     .replace(/^>\s+/gm, '')
     .replace(/^---+$/gm, '')
+    .replace(/==(.+?)==/g, '$1')
     .replace(/\*\*(.+?)\*\*/g, '$1')
     .replace(/(^|[^*])\*([^*]+)\*/g, '$1$2')
     .replace(/\n{2,}/g, '\n')

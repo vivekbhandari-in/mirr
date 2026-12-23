@@ -55,10 +55,12 @@ describe('markdownFormat helpers', () => {
   });
 
   it('strips raw Markdown syntax for calm previews', () => {
-    const raw = '## Morning\n**Warm tea** and *rain*\n- [x] Walk\n- [ ] Read';
+    const raw = '## Morning\n**Warm tea** and *rain* ==calm==\n- [x] Walk\n- [ ] Read';
     const preview = stripMarkdownForPreview(raw);
     expect(preview).not.toContain('##');
     expect(preview).not.toContain('**');
+    expect(preview).not.toContain('==');
+    expect(preview).toContain('calm');
     expect(preview).toContain('Morning');
     expect(preview).toContain('Warm tea');
     expect(preview).toContain('✓ Walk');
