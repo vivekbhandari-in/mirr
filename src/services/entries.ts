@@ -13,6 +13,7 @@ export interface SaveEntryInput {
   content: string;
   promptId?: string;
   sealedUntil?: string | null;
+  sketchDataUrl?: string | null;
 }
 
 export function isEntrySealed(
@@ -81,19 +82,29 @@ export function createEntriesService(database: MirrDatabase = db) {
         .equals(input.date)
         .first();
 
-      // Never store empty or whitespace-only entries.
-      if (input.content.trim().length === 0) {
-        if (existing) {
-          await database.entries.delete(existing.id);
-        }
-        return null;
-      }
-
       let nextSealedUntil = existing?.sealedUntil;
       if (input.sealedUntil === null) {
         nextSealedUntil = undefined;
       } else if (typeof input.sealedUntil === 'string' && input.sealedUntil.length > 0) {
         nextSealedUntil = input.sealedUntil;
+      }
+
+      let nextSketchDataUrl = existing?.sketchDataUrl;
+      if (input.sketchDataUrl === null) {
+        nextSketchDataUrl = undefined;
+      } else if (typeof input.sketchDataUrl === 'string' && input.sketchDataUrl.length > 0) {
+        nextSketchDataUrl = input.sketchDataUrl;
+      }
+
+      const hasText = input.content.trim().length > 0;
+      const hasSketch = Boolean(nextSketchDataUrl);
+
+      // Never store completely empty entries (no text AND no sketch).
+      if (!hasText && !hasSketch) {
+        if (existing) {
+          await database.entries.delete(existing.id);
+        }
+        return null;
       }
 
       const now = Date.now();
@@ -103,6 +114,7 @@ export function createEntriesService(database: MirrDatabase = db) {
         content: input.content,
         promptId: input.promptId ?? existing?.promptId,
         sealedUntil: nextSealedUntil,
+        sketchDataUrl: nextSketchDataUrl,
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
       };

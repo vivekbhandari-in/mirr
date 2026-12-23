@@ -107,4 +107,29 @@ describe('entries service', () => {
     expect(unsealed?.sealedUntil).toBeUndefined();
     expect(await service.searchEntries('birthday', '2026-12-24')).toHaveLength(1);
   });
+
+  it('saves sketch-only pages and preserves sketch when editing text', async () => {
+    const saved = await service.saveEntry({
+      date: '2026-12-24',
+      content: '',
+      sketchDataUrl: 'data:image/png;base64,abc123',
+    });
+    expect(saved).not.toBeNull();
+    expect(saved?.sketchDataUrl).toBe('data:image/png;base64,abc123');
+
+    const withText = await service.saveEntry({
+      date: '2026-12-24',
+      content: 'Caption for my sketch',
+    });
+    expect(withText?.sketchDataUrl).toBe('data:image/png;base64,abc123');
+
+    // Clearing both text and sketch removes entry cleanly
+    const cleared = await service.saveEntry({
+      date: '2026-12-24',
+      content: '',
+      sketchDataUrl: null,
+    });
+    expect(cleared).toBeNull();
+    expect(await service.getEntryByDate('2026-12-24')).toBeUndefined();
+  });
 });

@@ -8,6 +8,7 @@ export interface JournalEntry {
   content: string;
   promptId?: string;
   sealedUntil?: string; // YYYY-MM-DD (optional Time Capsule seal date)
+  sketchDataUrl?: string; // Optional transparent PNG freehand sketch
   createdAt: number;
   updatedAt: number;
 }

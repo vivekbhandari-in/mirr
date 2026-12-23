@@ -1,6 +1,7 @@
 import { ChevronLeft, Lock, Search, Trash2, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { stripMarkdownForPreview } from '../editor/markdownFormat';
 import { formatDisplayDate, getTodayKey } from '../../services/date';
 import type { JournalEntry } from '../../services/db';
 import { isEntrySealed } from '../../services/entries';
@@ -251,7 +252,8 @@ export function JournalView({
                               day: 'numeric',
                               month: 'long',
                             })}`
-                          : entry.content}
+                          : stripMarkdownForPreview(entry.content) ||
+                            (entry.sketchDataUrl ? 'Sketch page' : '')}
                       </span>
                     </button>
                     <button

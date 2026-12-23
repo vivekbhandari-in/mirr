@@ -350,6 +350,84 @@
   transition: opacity 160ms ease;
 }
 
+/* Theme-adaptive monochrome ink for transparent PNG sketches */
+.sketch-ink-layer {
+  filter: none;
+  transition: opacity 220ms var(--ease-out);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .sketch-ink-layer {
+    filter: invert(0.92);
+  }
+}
+
+:root[data-theme='dark'] .sketch-ink-layer {
+  filter: invert(0.92);
+}
+
+/* Segmented mode slider pill (Write / Draw / Preview) */
+.mode-pill-slider {
+  transition: transform 320ms var(--ease-pill);
+}
+
+/* Origin-aware heading popover (H1–H4) */
+.heading-popover {
+  transform-origin: left top;
+  animation: mirr-pop-in 180ms var(--ease-out) both;
+}
+
+@keyframes mirr-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Springy checkbox check pop in Preview mode */
+.rich-check-box {
+  transition:
+    background-color 180ms var(--ease-out),
+    border-color 180ms var(--ease-out),
+    transform 220ms var(--ease-pill);
+}
+
+.rich-check-box[data-checked='true'] {
+  animation: mirr-check-pop 280ms var(--ease-pill) both;
+}
+
+@keyframes mirr-check-pop {
+  0% {
+    transform: scale(0.84);
+  }
+  55% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* Smooth panel crossfade when switching Write / Draw / Preview */
+.editor-mode-enter {
+  animation: mirr-mode-in 240ms var(--ease-out) both;
+}
+
+@keyframes mirr-mode-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 /* Smooth accordion disclosure indicator */
 .accordion-icon {
   transition: transform 220ms var(--ease-out);
@@ -375,7 +453,10 @@ details[open] .accordion-icon {
   .greet-word,
   .page-turn-next,
   .page-turn-prev,
-  .pin-shake {
+  .pin-shake,
+  .heading-popover,
+  .rich-check-box[data-checked='true'],
+  .editor-mode-enter {
     animation: mirr-fade-only 200ms ease both !important;
     transform: none !important;
   }

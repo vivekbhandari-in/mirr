@@ -1,4 +1,5 @@
 import { ArrowUpRight } from 'lucide-react';
+import { stripMarkdownForPreview } from '../features/editor/markdownFormat';
 import { formatDisplayDate } from '../services/date';
 import type { EchoItem } from '../services/echo';
 
@@ -45,7 +46,7 @@ export function EchoCard({ echo, onOpen }: EchoCardProps) {
           lineHeight: 1.55,
         }}
       >
-        {echo.entry.content}
+        {stripMarkdownForPreview(echo.entry.content)}
       </p>
     </button>
   );

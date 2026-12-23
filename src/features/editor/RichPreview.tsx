@@ -1,0 +1,287 @@
+import { Check, PenTool } from 'lucide-react';
+import type { ReactNode } from 'react';
+
+interface RichPreviewProps {
+  content: string;
+  sketchDataUrl?: string;
+  onToggleCheckbox: (lineIndex: number) => void;
+  onEditSketch: () => void;
+  onSwitchToWrite: () => void;
+}
+
+/**
+ * Parses **bold** and *italic* inline tokens safely into React nodes
+ * without dangerouslySetInnerHTML.
+ */
+function renderInline(text: string): ReactNode[] {
+  const tokens: ReactNode[] = [];
+  const pattern = /(\*\*[^*]+\*\*|\*[^*]+\*)/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null = pattern.exec(text);
+  let keyIdx = 0;
+
+  while (match !== null) {
+    if (match.index > lastIndex) {
+      tokens.push(text.slice(lastIndex, match.index));
+    }
+    const raw = match[0];
+    if (raw.startsWith('**') && raw.endsWith('**')) {
+      tokens.push(
+        <strong key={`b-${keyIdx}`} className="font-semibold">
+          {raw.slice(2, -2)}
+        </strong>,
+      );
+    } else if (raw.startsWith('*') && raw.endsWith('*')) {
+      tokens.push(
+        <em key={`i-${keyIdx}`} className="italic">
+          {raw.slice(1, -1)}
+        </em>,
+      );
+    }
+    keyIdx += 1;
+    lastIndex = match.index + raw.length;
+    match = pattern.exec(text);
+  }
+
+  if (lastIndex < text.length) {
+    tokens.push(text.slice(lastIndex));
+  }
+  return tokens;
+}
+
+export function RichPreview({
+  content,
+  sketchDataUrl,
+  onToggleCheckbox,
+  onEditSketch,
+  onSwitchToWrite,
+}: RichPreviewProps) {
+  const hasText = content.trim().length > 0;
+  const lines = content.split('\n');
+
+  if (!hasText && !sketchDataUrl) {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-4 py-12 text-center">
+        <p
+          className="font-serif-italic"
+          style={{ fontSize: 'var(--text-base)', color: 'var(--muted)' }}
+        >
+          Nothing on this page yet.
+        </p>
+        <button
+          type="button"
+          onClick={onSwitchToWrite}
+          className="ghost-btn min-h-[48px] rounded-full border px-6"
+          style={{
+            borderColor: 'var(--line)',
+            color: 'var(--ink)',
+            fontSize: 'var(--text-sm)',
+          }}
+        >
+          Start writing
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-1 flex-col gap-3 overflow-y-auto py-2 pr-1">
+      {hasText && (
+        <div className="flex flex-col gap-2">
+          {lines.map((line, index) => {
+            if (line.trim().length === 0) {
+              return <div key={`sp-${index}`} className="h-2" aria-hidden="true" />;
+            }
+
+            if (/^---+$/.test(line.trim())) {
+              return (
+                <hr
+                  key={`hr-${index}`}
+                  className="my-2 border-0 border-t"
+                  style={{ borderColor: 'var(--line)' }}
+                />
+              );
+            }
+
+            const headingMatch = /^(#{1,4})\s+(.*)$/.exec(line);
+            if (headingMatch) {
+              const level = (headingMatch[1] ?? '#').length;
+              const text = headingMatch[2] ?? '';
+              if (level === 1) {
+                return (
+                  <h1
+                    key={`h1-${index}`}
+                    className="border-b pb-2 font-semibold tracking-[-0.025em]"
+                    style={{
+                      fontSize: '26px',
+                      lineHeight: 1.25,
+                      borderColor: 'var(--line)',
+                      color: 'var(--ink)',
+                    }}
+                  >
+                    {renderInline(text)}
+                  </h1>
+                );
+              }
+              if (level === 2) {
+                return (
+                  <h2
+                    key={`h2-${index}`}
+                    className="pt-2 font-semibold tracking-[-0.02em]"
+                    style={{
+                      fontSize: '22px',
+                      lineHeight: 1.3,
+                      color: 'var(--ink)',
+                    }}
+                  >
+                    {renderInline(text)}
+                  </h2>
+                );
+              }
+              if (level === 3) {
+                return (
+                  <h3
+                    key={`h3-${index}`}
+                    className="pt-1 font-semibold tracking-[-0.01em]"
+                    style={{
+                      fontSize: '18px',
+                      lineHeight: 1.35,
+                      color: 'var(--ink)',
+                    }}
+                  >
+                    {renderInline(text)}
+                  </h3>
+                );
+              }
+              return (
+                <h4
+                  key={`h4-${index}`}
+                  className="pt-1 font-medium uppercase tracking-[0.06em]"
+                  style={{
+                    fontSize: 'var(--text-sm)',
+                    lineHeight: 1.4,
+                    color: 'var(--muted)',
+                  }}
+                >
+                  {renderInline(text)}
+                </h4>
+              );
+            }
+
+            const checkMatch = /^-\s+\[([ xX])\]\s*(.*)$/.exec(line);
+            if (checkMatch) {
+              const checked = (checkMatch[1] ?? ' ').toLowerCase() === 'x';
+              const text = checkMatch[2] ?? '';
+              return (
+                <button
+                  key={`chk-${index}`}
+                  type="button"
+                  role="checkbox"
+                  aria-checked={checked}
+                  onClick={() => onToggleCheckbox(index)}
+                  className="ghost-btn -mx-2 flex min-h-[48px] w-[calc(100%+16px)] items-start gap-3 rounded-[14px] border-0 bg-transparent px-2 py-2.5 text-left"
+                >
+                  <span
+                    aria-hidden="true"
+                    data-checked={checked}
+                    className="rich-check-box mt-0.5 flex h-5 w-5 flex-none items-center justify-center rounded-[6px] border"
+                    style={{
+                      borderColor: checked ? 'var(--ink)' : 'var(--muted)',
+                      backgroundColor: checked ? 'var(--ink)' : 'transparent',
+                      color: 'var(--bg)',
+                    }}
+                  >
+                    {checked && <Check size={13} strokeWidth={2.5} />}
+                  </span>
+                  <span
+                    className={checked ? 'line-through opacity-55' : ''}
+                    style={{
+                      fontSize: 'var(--text-base)',
+                      lineHeight: 1.6,
+                      color: 'var(--ink)',
+                      transition: 'opacity 200ms ease',
+                    }}
+                  >
+                    {renderInline(text)}
+                  </span>
+                </button>
+              );
+            }
+
+            const bulletMatch = /^-\s+(.*)$/.exec(line);
+            if (bulletMatch) {
+              return (
+                <div
+                  key={`li-${index}`}
+                  className="flex items-start gap-3 pl-1"
+                  style={{ fontSize: 'var(--text-base)', lineHeight: 1.75 }}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="mt-[11px] h-1.5 w-1.5 flex-none rounded-full"
+                    style={{ backgroundColor: 'var(--ink)' }}
+                  />
+                  <span>{renderInline(bulletMatch[1] ?? '')}</span>
+                </div>
+              );
+            }
+
+            const quoteMatch = /^>\s+(.*)$/.exec(line);
+            if (quoteMatch) {
+              return (
+                <blockquote
+                  key={`qt-${index}`}
+                  className="font-serif-italic border-l-2 pl-4"
+                  style={{
+                    borderColor: 'var(--line)',
+                    fontSize: 'var(--text-base)',
+                    lineHeight: 1.75,
+                    color: 'var(--muted)',
+                  }}
+                >
+                  {renderInline(quoteMatch[1] ?? '')}
+                </blockquote>
+              );
+            }
+
+            return (
+              <p
+                key={`p-${index}`}
+                className="break-words"
+                style={{
+                  fontSize: 'var(--text-base)',
+                  lineHeight: 1.8,
+                  color: 'var(--ink)',
+                }}
+              >
+                {renderInline(line)}
+              </p>
+            );
+          })}
+        </div>
+      )}
+
+      {sketchDataUrl && (
+        <button
+          type="button"
+          onClick={onEditSketch}
+          aria-label="Edit sketch"
+          className="paper-note-btn mt-2 flex w-full flex-col gap-2 rounded-[20px] p-3 text-left"
+        >
+          <span
+            className="flex items-center gap-1.5 px-1"
+            style={{ fontSize: 'var(--text-sm)', color: 'var(--muted)' }}
+          >
+            <PenTool size={13} strokeWidth={1.75} aria-hidden="true" />
+            <span>Sketch · tap to edit</span>
+          </span>
+          <img
+            src={sketchDataUrl}
+            alt="Freehand sketch attached to this journal page"
+            className="sketch-ink-layer max-h-[260px] w-full rounded-[14px] object-contain"
+          />
+        </button>
+      )}
+    </div>
+  );
+}

@@ -10,6 +10,7 @@ import type { EchoItem } from '../../services/echo';
 interface HomeViewProps {
   preferredName?: string;
   todayPreview?: string;
+  todayHasSketch?: boolean;
   echo?: EchoItem | null;
   entryDates?: ReadonlySet<string>;
   away?: boolean;
@@ -30,6 +31,7 @@ function staggerStyle(delayMs: number): CSSProperties {
 export function HomeView({
   preferredName,
   todayPreview,
+  todayHasSketch = false,
   echo = null,
   entryDates = EMPTY_DATES,
   away = false,
@@ -159,6 +161,7 @@ export function HomeView({
         <NoteCard
           dateLabel={todayLabel}
           preview={todayPreview}
+          hasSketch={todayHasSketch}
           placeholder={dailyWhisper}
           onClick={onStartWriting}
         />

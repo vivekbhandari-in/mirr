@@ -306,6 +306,9 @@ export function App() {
               ? todayEntry.content
               : undefined
           }
+          todayHasSketch={Boolean(
+            todayEntry && !isEntrySealed(todayEntry, todayKey) && todayEntry.sketchDataUrl,
+          )}
           echo={echo}
           entryDates={entryDates}
           away={editorOpen}
