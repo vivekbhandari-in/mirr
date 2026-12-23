@@ -6,11 +6,14 @@ import { HomeView } from '../features/home/HomeView';
 import { InstallBanner } from '../features/install/InstallBanner';
 import { useInstallPrompt } from '../features/install/useInstallPrompt';
 import { JournalView } from '../features/journal/JournalView';
+import { PrivacyLockScreen } from '../features/lock/PrivacyLockScreen';
 import { SettingsView } from '../features/settings/SettingsView';
 import { WelcomeSheet } from '../features/welcome/WelcomeSheet';
 import { getTodayKey } from '../services/date';
 import { DEFAULT_SETTINGS, type JournalEntry, type Settings } from '../services/db';
-import { entriesService } from '../services/entries';
+import { findEchoEntry } from '../services/echo';
+import { entriesService, isEntrySealed } from '../services/entries';
+import { verifyPasscode } from '../services/lock';
 import { applyThemePreference, settingsService } from '../services/settings';
 import { AppLayout } from './layout';
 import type { TabId } from './routes';
@@ -31,6 +34,8 @@ export function App() {
   const [loaded, setLoaded] = useState(false);
 
   const [editorDate, setEditorDate] = useState<string | null>(null);
+  const [isLocked, setIsLocked] = useState(false);
+  const [isVeiled, setIsVeiled] = useState(false);
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -71,6 +76,9 @@ export function App() {
         setEntries(loadedEntries);
         setSettings(loadedSettings);
         applyThemePreference(loadedSettings.theme);
+        if (loadedSettings.passcodeHash) {
+          setIsLocked(true);
+        }
       } catch {
         if (!active) return;
         showToast('Storage unavailable. Copy your words elsewhere.');
@@ -84,6 +92,22 @@ export function App() {
     };
   }, [showToast]);
 
+  // Privacy veil: blur screen when app goes to background switcher.
+  useEffect(() => {
+    if (!loaded) return;
+    const handleVisibility = () => {
+      const hidden = document.visibilityState === 'hidden';
+      if (settings.privacyVeilEnabled) {
+        setIsVeiled(hidden);
+      }
+      if (hidden && settings.passcodeHash) {
+        setIsLocked(true);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [loaded, settings.privacyVeilEnabled, settings.passcodeHash]);
+
   const entryDates = useMemo(() => new Set(entries.map((e) => e.date)), [entries]);
   const todayKey = getTodayKey();
   const todayEntry = useMemo(
@@ -94,6 +118,22 @@ export function App() {
     () => (editorDate ? entries.find((e) => e.date === editorDate) : undefined),
     [entries, editorDate],
   );
+  const echo = useMemo(() => findEchoEntry(entries, todayKey), [entries, todayKey]);
+
+  // Chronological unsealed written pages for smooth page-flip reading.
+  const browsableDates = useMemo(() => {
+    return entries
+      .filter((entry) => !isEntrySealed(entry, todayKey))
+      .map((entry) => entry.date)
+      .sort((a, b) => a.localeCompare(b));
+  }, [entries, todayKey]);
+
+  const { prevDate, nextDate } = useMemo(() => {
+    if (!editorDate) return { prevDate: null, nextDate: null };
+    const prev = [...browsableDates].reverse().find((d) => d < editorDate) ?? null;
+    const next = browsableDates.find((d) => d > editorDate) ?? null;
+    return { prevDate: prev, nextDate: next };
+  }, [browsableDates, editorDate]);
 
   const showReminderNudge =
     loaded &&
@@ -106,6 +146,31 @@ export function App() {
     setEditorDate(dateKey);
   }, []);
 
+  const editorOpen = editorDate !== null;
+  const welcomeOpen = loaded && !settings.hasSeenWelcome;
+  const installPrompt = useInstallPrompt(settings.installPromptDismissed);
+
+  // Desktop keyboard instrument shortcut: press W on Home to start writing.
+  useEffect(() => {
+    if (!loaded || activeTab !== 'home' || editorOpen || welcomeOpen || isLocked) {
+      return;
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
+        return;
+      }
+      if (event.key.toLowerCase() === 'w') {
+        event.preventDefault();
+        openEditor(todayKey);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [loaded, activeTab, editorOpen, welcomeOpen, isLocked, openEditor, todayKey]);
+
   const handleEntrySaved = useCallback((saved: JournalEntry | null, dateKey: string) => {
     setEntries((prev) => {
       const without = prev.filter((e) => e.date !== dateKey);
@@ -113,6 +178,15 @@ export function App() {
       return [saved, ...without].sort((a, b) => b.date.localeCompare(a.date));
     });
   }, []);
+
+  const handleUnsealEntry = useCallback(
+    async (dateKey: string) => {
+      const unsealed = await entriesService.unsealEntry(dateKey);
+      handleEntrySaved(unsealed, dateKey);
+      showToast('Page unsealed.');
+    },
+    [handleEntrySaved, showToast],
+  );
 
   const handleDeleteEntry = useCallback(
     async (dateKey: string) => {
@@ -154,6 +228,7 @@ export function App() {
     setEntries([]);
     setSettings(reset);
     setEditorDate(null);
+    setIsLocked(false);
     setActiveTab('home');
   }, []);
 
@@ -173,14 +248,25 @@ export function App() {
     void handleUpdateSettings({ hasSeenWelcome: true });
   }, [handleUpdateSettings]);
 
-  const editorOpen = editorDate !== null;
-  const welcomeOpen = loaded && !settings.hasSeenWelcome;
-  const installPrompt = useInstallPrompt(settings.installPromptDismissed);
-
   const handleDontShowInstallAgain = useCallback(() => {
     void handleUpdateSettings({ installPromptDismissed: true });
     showToast("Won't show that again.");
   }, [handleUpdateSettings, showToast]);
+
+  const handleUnlockPin = useCallback(
+    async (pin: string) => {
+      if (!settings.passcodeHash) {
+        setIsLocked(false);
+        return true;
+      }
+      const ok = await verifyPasscode(pin, settings.passcodeHash);
+      if (ok) {
+        setIsLocked(false);
+      }
+      return ok;
+    },
+    [settings.passcodeHash],
+  );
 
   if (!loaded) {
     return (
@@ -210,10 +296,17 @@ export function App() {
 
   return (
     <AppLayout>
+      {settings.paperGrainEnabled && <div aria-hidden="true" className="paper-grain" />}
+
       {activeTab === 'home' && (
         <HomeView
           preferredName={settings.preferredName}
-          todayPreview={todayEntry?.content}
+          todayPreview={
+            todayEntry && !isEntrySealed(todayEntry, todayKey)
+              ? todayEntry.content
+              : undefined
+          }
+          echo={echo}
           entryDates={entryDates}
           away={editorOpen}
           showReminderNudge={showReminderNudge}
@@ -241,6 +334,7 @@ export function App() {
           entryDates={entryDates}
           onBack={() => setActiveTab('home')}
           onSelectDate={openEditor}
+          onUnsealEntry={handleUnsealEntry}
           onWriteToday={() => openEditor(todayKey)}
           onDeleteEntry={handleDeleteEntry}
         />
@@ -260,16 +354,19 @@ export function App() {
       <BottomNav
         activeTab={activeTab}
         onSelect={setActiveTab}
-        hidden={editorOpen || welcomeOpen}
+        hidden={editorOpen || welcomeOpen || isLocked}
       />
 
       <EditorSheet
         open={editorOpen}
         date={editorDate}
         initialEntry={activeEditorEntry}
+        prevDate={prevDate}
+        nextDate={nextDate}
         saveEntry={(input) => entriesService.saveEntry(input)}
         onEntrySaved={handleEntrySaved}
         onDeleteEntry={handleDeleteEntry}
+        onNavigateDate={openEditor}
         onClose={handleEditorClose}
       />
 
@@ -278,6 +375,17 @@ export function App() {
         onComplete={handleWelcomeComplete}
         onSkip={handleWelcomeSkip}
       />
+
+      {isLocked && settings.passcodeHash && (
+        <PrivacyLockScreen mode="unlock" onSubmitPin={handleUnlockPin} />
+      )}
+
+      {isVeiled && !isLocked && (
+        <div
+          aria-hidden="true"
+          className="privacy-veil pointer-events-none fixed inset-0 z-[80]"
+        />
+      )}
 
       <Toast message={toastMessage} />
     </AppLayout>

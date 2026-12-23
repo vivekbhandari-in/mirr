@@ -239,11 +239,115 @@
 
 /* Faint cross-browser mirror reflection */
 .mirror-reflection {
-  transform: scaleY(-0.78);
+  transform: scaleY(-0.76);
   transform-origin: center top;
-  opacity: 0.14;
-  -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.9), transparent 70%);
-  mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.9), transparent 70%);
+  opacity: 0;
+  -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.9), transparent 72%);
+  mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.9), transparent 72%);
+  animation: mirr-reflect-in 520ms var(--ease-out) 180ms forwards;
+}
+
+@keyframes mirr-reflect-in {
+  to {
+    opacity: 0.14;
+  }
+}
+
+/* Signature masked baseline reveal for "Hey, {name}" */
+.greet-mask {
+  display: inline-flex;
+  overflow: hidden;
+  padding-bottom: 0.08em;
+  margin-bottom: -0.08em;
+}
+
+.greet-word {
+  display: inline-block;
+  opacity: 0;
+  transform: translateY(105%);
+  animation: mirr-word-rise 460ms var(--ease-drawer) var(--word-delay, 0ms) forwards;
+}
+
+@keyframes mirr-word-rise {
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Faint monochrome cotton-paper grain (static layer — zero GPU churn) */
+.paper-grain {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  opacity: 0.032;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 180px 180px;
+}
+
+/* Smooth directional page-turn inside Editor/Reader */
+.page-turn-next {
+  animation: mirr-turn-next 280ms var(--ease-out) both;
+}
+
+.page-turn-prev {
+  animation: mirr-turn-prev 280ms var(--ease-out) both;
+}
+
+@keyframes mirr-turn-next {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes mirr-turn-prev {
+  from {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* Gentle shake for wrong local passcode */
+.pin-shake {
+  animation: mirr-shake 320ms var(--ease-out);
+}
+
+@keyframes mirr-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-8px);
+  }
+  40% {
+    transform: translateX(7px);
+  }
+  60% {
+    transform: translateX(-5px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+}
+
+/* Instant monochrome privacy veil when app switches to background */
+.privacy-veil {
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  background-color: color-mix(in srgb, var(--bg) 78%, transparent);
+  transition: opacity 160ms ease;
 }
 
 /* Smooth accordion disclosure indicator */
@@ -267,9 +371,18 @@ details[open] .accordion-icon {
 @media (prefers-reduced-motion: reduce) {
   .stagger-item,
   .confirm-dialog[open],
-  .status-dot[data-pulsing='true'] {
+  .status-dot[data-pulsing='true'],
+  .greet-word,
+  .page-turn-next,
+  .page-turn-prev,
+  .pin-shake {
     animation: mirr-fade-only 200ms ease both !important;
     transform: none !important;
+  }
+
+  .mirror-reflection {
+    animation: mirr-reflect-in 200ms ease both !important;
+    transform: scaleY(-0.76) !important;
   }
 
   .sheet-panel,

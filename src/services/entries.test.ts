@@ -85,4 +85,26 @@ describe('entries service', () => {
     const byDate = await service.searchEntries('2026-11');
     expect(byDate.map((e) => e.date)).toEqual(['2026-11-30']);
   });
+
+  it('preserves sealedUntil on edits, hides sealed content from search, and supports unsealing', async () => {
+    await service.saveEntry({
+      date: '2026-12-20',
+      content: 'Secret birthday wish',
+      sealedUntil: '2027-05-01',
+    });
+
+    const updated = await service.saveEntry({
+      date: '2026-12-20',
+      content: 'Secret birthday wish edited',
+    });
+    expect(updated?.sealedUntil).toBe('2027-05-01');
+
+    // Hidden from content search while sealed
+    expect(await service.searchEntries('birthday', '2026-12-24')).toHaveLength(0);
+
+    // Unsealing exposes it again
+    const unsealed = await service.unsealEntry('2026-12-20');
+    expect(unsealed?.sealedUntil).toBeUndefined();
+    expect(await service.searchEntries('birthday', '2026-12-24')).toHaveLength(1);
+  });
 });

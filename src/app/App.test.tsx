@@ -25,7 +25,7 @@ describe('MIRR end-to-end app flow', () => {
     });
 
     const homeMain = screen.getByRole('main', { name: 'Home' });
-    expect(within(homeMain).getByRole('heading', { name: 'Adnan' })).toBeInTheDocument();
+    expect(within(homeMain).getByRole('heading', { name: 'Hey, Adnan' })).toBeInTheDocument();
 
     // Shortcuts row and Start writing button are removed
     expect(within(homeMain).queryByRole('group', { name: 'Quick actions' })).not.toBeInTheDocument();
@@ -72,16 +72,31 @@ describe('MIRR end-to-end app flow', () => {
       expect(screen.queryByRole('dialog', { name: 'Welcome to MIRR' })).not.toBeInTheDocument();
     });
     const homeMain = screen.getByRole('main', { name: 'Home' });
-    expect(within(homeMain).getByRole('heading', { name: 'you' })).toBeInTheDocument();
+    expect(within(homeMain).getByRole('heading', { name: 'Hey, you' })).toBeInTheDocument();
 
     await user.click(within(homeMain).getByRole('button', { name: /write note for/i }));
     const editor = screen.getByRole('dialog', { name: /journal entry for/i });
-    await user.click(within(editor).getByRole('button', { name: 'Need a prompt?' }));
+    await user.click(within(editor).getByRole('button', { name: 'Prompt' }));
     expect(
       within(editor).getByRole('group', { name: 'Optional writing prompts' }),
     ).toBeInTheDocument();
 
     await user.click(within(editor).getByRole('button', { name: 'Keep this page' }));
     expect(await db.entries.count()).toBe(0);
+  });
+
+  it('opens today editor when pressing W on Home (desktop shortcut)', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    expect(await screen.findByRole('dialog', { name: 'Welcome to MIRR' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Skip for now' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Welcome to MIRR' })).not.toBeInTheDocument();
+    });
+
+    await user.keyboard('w');
+    const editor = screen.getByRole('dialog', { name: /journal entry for/i });
+    expect(editor).toBeVisible();
   });
 });

@@ -12,6 +12,15 @@ export interface SaveEntryInput {
   date: string;
   content: string;
   promptId?: string;
+  sealedUntil?: string | null;
+}
+
+export function isEntrySealed(
+  entry: Pick<JournalEntry, 'sealedUntil'> | undefined,
+  todayKey: string,
+): boolean {
+  if (!entry?.sealedUntil) return false;
+  return entry.sealedUntil > todayKey;
 }
 
 /**
@@ -63,7 +72,6 @@ export function createEntriesService(database: MirrDatabase = db) {
     versions.set(input.date, version);
 
     return enqueue(input.date, async () => {
-      // If a newer save/delete was issued while waiting, skip this stale write.
       if (versions.get(input.date) !== version) {
         return getEntryByDate(input.date).then((entry) => entry ?? null);
       }
@@ -81,18 +89,37 @@ export function createEntriesService(database: MirrDatabase = db) {
         return null;
       }
 
+      let nextSealedUntil = existing?.sealedUntil;
+      if (input.sealedUntil === null) {
+        nextSealedUntil = undefined;
+      } else if (typeof input.sealedUntil === 'string' && input.sealedUntil.length > 0) {
+        nextSealedUntil = input.sealedUntil;
+      }
+
       const now = Date.now();
       const record: JournalEntry = {
         id: existing?.id ?? generateId(),
         date: input.date,
         content: input.content,
         promptId: input.promptId ?? existing?.promptId,
+        sealedUntil: nextSealedUntil,
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
       };
 
       await database.entries.put(record);
       return record;
+    });
+  }
+
+  async function unsealEntry(date: string): Promise<JournalEntry | null> {
+    const existing = await getEntryByDate(date);
+    if (!existing) return null;
+    return saveEntry({
+      date: existing.date,
+      content: existing.content,
+      promptId: existing.promptId,
+      sealedUntil: null,
     });
   }
 
@@ -113,13 +140,18 @@ export function createEntriesService(database: MirrDatabase = db) {
     await database.entries.clear();
   }
 
-  async function searchEntries(query: string): Promise<JournalEntry[]> {
+  async function searchEntries(
+    query: string,
+    todayKey?: string,
+  ): Promise<JournalEntry[]> {
     const all = await getAllEntries();
     const trimmed = query.trim().toLowerCase();
     if (!trimmed) return all;
 
     return all.filter((entry) => {
-      if (entry.content.toLowerCase().includes(trimmed)) return true;
+      // Never expose sealed capsule content through search.
+      const sealed = todayKey ? isEntrySealed(entry, todayKey) : false;
+      if (!sealed && entry.content.toLowerCase().includes(trimmed)) return true;
       if (entry.date.includes(trimmed)) return true;
       return formatDisplayDate(entry.date).toLowerCase().includes(trimmed);
     });
@@ -132,6 +164,7 @@ export function createEntriesService(database: MirrDatabase = db) {
     getEntryDatesSet,
     getMonthlyCount,
     saveEntry,
+    unsealEntry,
     deleteEntry,
     clearAllEntries,
     searchEntries,

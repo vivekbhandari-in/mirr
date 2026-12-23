@@ -1,4 +1,4 @@
-import { CalendarPlus, Check, ChevronLeft, Download, FileJson, FileText } from 'lucide-react';
+import { CalendarPlus, Check, ChevronLeft, Download, FileJson, FileText, Lock } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import type { JournalEntry, Settings, ThemePreference } from '../../services/db';
@@ -8,8 +8,10 @@ import {
   formatEntriesAsMarkdown,
   formatReminderIcs,
 } from '../../services/export';
+import { hashPasscode, isValidPin } from '../../services/lock';
 import { validatePreferredName } from '../../services/settings';
 import { getTodayKey } from '../../services/date';
+import { PrivacyLockScreen } from '../lock/PrivacyLockScreen';
 
 interface SettingsViewProps {
   settings: Settings;
@@ -32,6 +34,7 @@ export function SettingsView({
   const [nameError, setNameError] = useState<string | null>(null);
   const [nameSaveState, setNameSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [confirmWipeOpen, setConfirmWipeOpen] = useState(false);
+  const [pinSetupOpen, setPinSetupOpen] = useState(false);
   const saveFeedbackTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -106,6 +109,21 @@ export function SettingsView({
       'text/calendar;charset=utf-8',
     );
     onToast('Calendar reminder downloaded.');
+  };
+
+  const handleSavePin = async (pin: string): Promise<boolean> => {
+    if (!isValidPin(pin)) return false;
+    const hash = await hashPasscode(pin);
+    await onUpdateSettings({ passcodeHash: hash });
+    setPinSetupOpen(false);
+    onToast('Passcode lock enabled.');
+    return true;
+  };
+
+  const handleRemovePin = () => {
+    void onUpdateSettings({ passcodeHash: null }).then(() => {
+      onToast('Passcode lock removed.');
+    });
   };
 
   const handleConfirmWipe = async () => {
@@ -222,6 +240,23 @@ export function SettingsView({
             <option value="dark">Dark</option>
           </select>
         </div>
+
+        <div
+          className="my-1 border-t"
+          style={{ borderColor: 'var(--line)' }}
+        />
+
+        <label className="flex min-h-[48px] cursor-pointer items-center justify-between gap-4">
+          <span style={{ fontSize: 'var(--text-base)' }}>Paper texture</span>
+          <input
+            type="checkbox"
+            checked={settings.paperGrainEnabled}
+            onChange={(event) =>
+              void onUpdateSettings({ paperGrainEnabled: event.target.checked })
+            }
+            className="h-5 w-5 accent-[var(--ink)]"
+          />
+        </label>
       </section>
 
       <section
@@ -342,12 +377,65 @@ export function SettingsView({
               +
             </span>
           </summary>
-          <p
-            className="pb-4"
-            style={{ fontSize: 'var(--text-sm)', color: 'var(--muted)', lineHeight: 1.6 }}
-          >
-            Your pages stay only inside this browser&apos;s local storage (IndexedDB). They are not sent to any server, and they are <strong>not encrypted</strong>. Clearing browser data removes them, so download a Markdown or JSON backup whenever you want a copy.
-          </p>
+          <div className="flex flex-col gap-3 pb-4">
+            <label className="flex min-h-[48px] cursor-pointer items-center justify-between gap-4">
+              <span style={{ fontSize: 'var(--text-sm)', color: 'var(--ink)' }}>
+                Blur page when switching apps
+              </span>
+              <input
+                type="checkbox"
+                checked={settings.privacyVeilEnabled}
+                onChange={(event) =>
+                  void onUpdateSettings({ privacyVeilEnabled: event.target.checked })
+                }
+                className="h-5 w-5 accent-[var(--ink)]"
+              />
+            </label>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span
+                className="flex items-center gap-2"
+                style={{ fontSize: 'var(--text-sm)', color: 'var(--ink)' }}
+              >
+                <Lock size={15} strokeWidth={1.75} aria-hidden="true" />
+                <span>
+                  {settings.passcodeHash ? 'Passcode lock is on' : '4-digit passcode lock'}
+                </span>
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPinSetupOpen(true)}
+                  className="ghost-btn min-h-[48px] rounded-full border px-4"
+                  style={{
+                    borderColor: 'var(--line)',
+                    backgroundColor: 'transparent',
+                    color: 'var(--ink)',
+                    fontSize: 'var(--text-sm)',
+                  }}
+                >
+                  {settings.passcodeHash ? 'Change' : 'Set passcode'}
+                </button>
+                {settings.passcodeHash && (
+                  <button
+                    type="button"
+                    onClick={handleRemovePin}
+                    className="ghost-btn min-h-[48px] rounded-full border-0 bg-transparent px-3"
+                    style={{
+                      color: 'var(--muted)',
+                      fontSize: 'var(--text-sm)',
+                    }}
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <p style={{ fontSize: 'var(--text-sm)', color: 'var(--muted)', lineHeight: 1.6 }}>
+              Your pages stay only inside this browser&apos;s local storage (IndexedDB). They are not sent to any server, and they are <strong>not encrypted</strong>. The passcode keeps casual glances out; clearing browser data removes everything, so download a Markdown or JSON backup whenever you want a copy.
+            </p>
+          </div>
         </details>
 
         <div className="border-t" style={{ borderColor: 'var(--line)' }} />
@@ -392,6 +480,14 @@ export function SettingsView({
         onConfirm={() => void handleConfirmWipe()}
         onCancel={() => setConfirmWipeOpen(false)}
       />
+
+      {pinSetupOpen && (
+        <PrivacyLockScreen
+          mode="setup"
+          onSubmitPin={handleSavePin}
+          onCancel={() => setPinSetupOpen(false)}
+        />
+      )}
     </main>
   );
 }

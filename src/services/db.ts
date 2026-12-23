@@ -7,6 +7,7 @@ export interface JournalEntry {
   date: string; // YYYY-MM-DD (local calendar date)
   content: string;
   promptId?: string;
+  sealedUntil?: string; // YYYY-MM-DD (optional Time Capsule seal date)
   createdAt: number;
   updatedAt: number;
 }
@@ -19,6 +20,9 @@ export interface Settings {
   theme: ThemePreference;
   hasSeenWelcome: boolean;
   installPromptDismissed: boolean;
+  paperGrainEnabled: boolean;
+  privacyVeilEnabled: boolean;
+  passcodeHash: string | null;
 }
 
 export const DEFAULT_SETTINGS_ID = 'default';
@@ -31,6 +35,9 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
   hasSeenWelcome: false,
   installPromptDismissed: false,
+  paperGrainEnabled: true,
+  privacyVeilEnabled: true,
+  passcodeHash: null,
 };
 
 export class MirrDatabase extends Dexie {

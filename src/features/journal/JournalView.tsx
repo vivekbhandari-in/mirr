@@ -1,8 +1,9 @@
-import { ChevronLeft, Search, Trash2, X } from 'lucide-react';
+import { ChevronLeft, Lock, Search, Trash2, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { formatDisplayDate } from '../../services/date';
+import { formatDisplayDate, getTodayKey } from '../../services/date';
 import type { JournalEntry } from '../../services/db';
+import { isEntrySealed } from '../../services/entries';
 import { MonthCalendar } from './MonthCalendar';
 
 interface JournalViewProps {
@@ -10,6 +11,7 @@ interface JournalViewProps {
   entryDates: ReadonlySet<string>;
   onBack: () => void;
   onSelectDate: (dateKey: string) => void;
+  onUnsealEntry?: (dateKey: string) => Promise<void>;
   onWriteToday: () => void;
   onDeleteEntry: (dateKey: string) => Promise<void>;
 }
@@ -19,6 +21,7 @@ export function JournalView({
   entryDates,
   onBack,
   onSelectDate,
+  onUnsealEntry,
   onWriteToday,
   onDeleteEntry,
 }: JournalViewProps) {
@@ -28,16 +31,19 @@ export function JournalView({
     return { year: now.getFullYear(), monthIndex: now.getMonth() };
   });
   const [pendingDeleteDate, setPendingDeleteDate] = useState<string | null>(null);
+  const [pendingUnsealEntry, setPendingUnsealEntry] = useState<JournalEntry | null>(null);
+  const todayKey = getTodayKey();
 
   const filteredEntries = useMemo(() => {
     const trimmed = query.trim().toLowerCase();
     if (!trimmed) return entries;
     return entries.filter((entry) => {
-      if (entry.content.toLowerCase().includes(trimmed)) return true;
+      const sealed = isEntrySealed(entry, todayKey);
+      if (!sealed && entry.content.toLowerCase().includes(trimmed)) return true;
       if (entry.date.includes(trimmed)) return true;
       return formatDisplayDate(entry.date).toLowerCase().includes(trimmed);
     });
-  }, [entries, query]);
+  }, [entries, query, todayKey]);
 
   const handlePrevMonth = () => {
     setCalendarMonth((prev) => {
@@ -53,11 +59,38 @@ export function JournalView({
     });
   };
 
+  const handleEntryClick = (entry: JournalEntry) => {
+    if (isEntrySealed(entry, todayKey)) {
+      setPendingUnsealEntry(entry);
+      return;
+    }
+    onSelectDate(entry.date);
+  };
+
+  const handleCalendarSelect = (dateKey: string) => {
+    const matching = entries.find((e) => e.date === dateKey);
+    if (matching && isEntrySealed(matching, todayKey)) {
+      setPendingUnsealEntry(matching);
+      return;
+    }
+    onSelectDate(dateKey);
+  };
+
   const handleConfirmDelete = async () => {
     if (!pendingDeleteDate) return;
     const target = pendingDeleteDate;
     setPendingDeleteDate(null);
     await onDeleteEntry(target);
+  };
+
+  const handleConfirmUnseal = async () => {
+    if (!pendingUnsealEntry) return;
+    const target = pendingUnsealEntry;
+    setPendingUnsealEntry(null);
+    if (onUnsealEntry) {
+      await onUnsealEntry(target.date);
+    }
+    onSelectDate(target.date);
   };
 
   return (
@@ -97,7 +130,7 @@ export function JournalView({
             entryDates={entryDates}
             onPrevMonth={handlePrevMonth}
             onNextMonth={handleNextMonth}
-            onSelectDate={onSelectDate}
+            onSelectDate={handleCalendarSelect}
           />
         </div>
 
@@ -132,7 +165,7 @@ export function JournalView({
                 type="button"
                 onClick={() => setQuery('')}
                 aria-label="Clear search"
-                className="absolute top-1/2 right-0 flex -translate-y-1/2 items-center justify-center rounded-full border-0 bg-transparent"
+                className="ghost-btn absolute top-1/2 right-0 flex -translate-y-1/2 items-center justify-center rounded-full border-0 bg-transparent"
                 style={{ color: 'var(--muted)' }}
               >
                 <X size={18} strokeWidth={1.75} aria-hidden="true" />
@@ -184,45 +217,55 @@ export function JournalView({
             </section>
           ) : (
             <ul className="grid grid-cols-1 gap-2.5">
-              {filteredEntries.map((entry) => (
-                <li
-                  key={entry.id}
-                  className="paper-card list-row-btn flex items-center gap-1 rounded-[20px] pr-2 transition-colors duration-200"
-                >
-                  <button
-                    type="button"
-                    onClick={() => onSelectDate(entry.date)}
-                    className="flex min-w-0 flex-1 flex-col items-start justify-center rounded-[20px] border-0 bg-transparent px-5 py-3.5 text-left"
+              {filteredEntries.map((entry) => {
+                const sealed = isEntrySealed(entry, todayKey);
+                return (
+                  <li
+                    key={entry.id}
+                    className="paper-card list-row-btn flex items-center gap-1 rounded-[20px] pr-2 transition-colors duration-200"
                   >
-                    <span
-                      style={{
-                        fontSize: 'var(--text-sm)',
-                        color: 'var(--muted)',
-                      }}
+                    <button
+                      type="button"
+                      onClick={() => handleEntryClick(entry)}
+                      className="flex min-w-0 flex-1 flex-col items-start justify-center rounded-[20px] border-0 bg-transparent px-5 py-3.5 text-left"
                     >
-                      {formatDisplayDate(entry.date)}
-                    </span>
-                    <span
-                      className="mt-0.5 w-full truncate"
-                      style={{
-                        fontSize: 'var(--text-base)',
-                        color: 'var(--ink)',
-                      }}
+                      <span
+                        className="flex items-center gap-1.5"
+                        style={{
+                          fontSize: 'var(--text-sm)',
+                          color: 'var(--muted)',
+                        }}
+                      >
+                        {sealed && <Lock size={13} strokeWidth={1.75} aria-hidden="true" />}
+                        <span>{formatDisplayDate(entry.date)}</span>
+                      </span>
+                      <span
+                        className={`mt-0.5 w-full truncate ${sealed ? 'font-serif-italic' : ''}`}
+                        style={{
+                          fontSize: 'var(--text-base)',
+                          color: sealed ? 'var(--muted)' : 'var(--ink)',
+                        }}
+                      >
+                        {sealed && entry.sealedUntil
+                          ? `Sealed until ${formatDisplayDate(entry.sealedUntil, {
+                              day: 'numeric',
+                              month: 'long',
+                            })}`
+                          : entry.content}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPendingDeleteDate(entry.date)}
+                      aria-label={`Delete entry for ${formatDisplayDate(entry.date)}`}
+                      className="ghost-btn flex flex-none items-center justify-center rounded-full border-0 bg-transparent"
+                      style={{ color: 'var(--muted)' }}
                     >
-                      {entry.content}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPendingDeleteDate(entry.date)}
-                    aria-label={`Delete entry for ${formatDisplayDate(entry.date)}`}
-                    className="ghost-btn flex flex-none items-center justify-center rounded-full border-0 bg-transparent"
-                    style={{ color: 'var(--muted)' }}
-                  >
-                    <Trash2 size={17} strokeWidth={1.75} aria-hidden="true" />
-                  </button>
-                </li>
-              ))}
+                      <Trash2 size={17} strokeWidth={1.75} aria-hidden="true" />
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>
@@ -235,6 +278,19 @@ export function JournalView({
         cancelLabel="Cancel"
         onConfirm={() => void handleConfirmDelete()}
         onCancel={() => setPendingDeleteDate(null)}
+      />
+
+      <ConfirmDialog
+        open={pendingUnsealEntry !== null}
+        message={
+          pendingUnsealEntry?.sealedUntil
+            ? `This page is sealed until ${formatDisplayDate(pendingUnsealEntry.sealedUntil, { day: 'numeric', month: 'long' })}. Open it early?`
+            : 'Open this sealed page early?'
+        }
+        confirmLabel="Open early"
+        cancelLabel="Keep sealed"
+        onConfirm={() => void handleConfirmUnseal()}
+        onCancel={() => setPendingUnsealEntry(null)}
       />
     </main>
   );

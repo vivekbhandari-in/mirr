@@ -3,10 +3,16 @@ import { PenLine } from 'lucide-react';
 interface NoteCardProps {
   dateLabel: string;
   preview?: string;
+  placeholder?: string;
   onClick: () => void;
 }
 
-export function NoteCard({ dateLabel, preview, onClick }: NoteCardProps) {
+export function NoteCard({
+  dateLabel,
+  preview,
+  placeholder = "What's on your mind?",
+  onClick,
+}: NoteCardProps) {
   const hasPreview = Boolean(preview && preview.trim().length > 0);
 
   return (
@@ -14,10 +20,13 @@ export function NoteCard({ dateLabel, preview, onClick }: NoteCardProps) {
       type="button"
       onClick={onClick}
       aria-label={hasPreview ? `Edit note for ${dateLabel}` : `Write note for ${dateLabel}`}
-      className="paper-note-btn group flex min-h-[280px] w-full flex-1 flex-col justify-between rounded-[24px] p-6 text-left sm:p-8 md:min-h-[360px]"
+      className="paper-note-btn group flex min-h-[260px] w-full flex-1 flex-col justify-between rounded-[24px] p-6 text-left sm:p-8 md:min-h-[340px]"
     >
       <div className="flex w-full min-w-0 flex-col gap-4">
-        <div className="flex items-center justify-between gap-4 border-b pb-3.5" style={{ borderColor: 'var(--line)' }}>
+        <div
+          className="flex items-center justify-between gap-4 border-b pb-3.5"
+          style={{ borderColor: 'var(--line)' }}
+        >
           <span
             className="truncate"
             style={{
@@ -39,14 +48,18 @@ export function NoteCard({ dateLabel, preview, onClick }: NoteCardProps) {
         </div>
 
         <p
-          className="line-clamp-8 whitespace-pre-wrap break-words md:line-clamp-[10]"
+          className={`whitespace-pre-wrap break-words ${
+            hasPreview
+              ? 'line-clamp-8 md:line-clamp-[10]'
+              : 'font-serif-italic'
+          }`}
           style={{
             fontSize: 'var(--text-base)',
             lineHeight: 1.85,
             color: hasPreview ? 'var(--ink)' : 'var(--muted)',
           }}
         >
-          {hasPreview ? preview : "What's on your mind?"}
+          {hasPreview ? preview : placeholder}
         </p>
       </div>
 

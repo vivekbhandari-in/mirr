@@ -68,3 +68,9 @@ export function formatDisplayDate(
 ): string {
   return fromDateKey(key).toLocaleDateString('en-GB', options);
 }
+
+export function addDaysToKey(key: string, days: number): string {
+  const date = fromDateKey(key);
+  date.setDate(date.getDate() + days);
+  return toDateKey(date);
+}

@@ -60,6 +60,7 @@ export function createSettingsService(database: MirrDatabase = db) {
       theme: current.theme,
       hasSeenWelcome: true,
       installPromptDismissed: current.installPromptDismissed,
+      paperGrainEnabled: current.paperGrainEnabled,
     };
     await database.transaction('rw', database.entries, database.settings, async () => {
       await database.entries.clear();

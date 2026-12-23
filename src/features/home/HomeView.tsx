@@ -1,12 +1,16 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { CalendarDays, CircleUserRound } from 'lucide-react';
 import { DateStrip } from '../../components/DateStrip';
+import { EchoCard } from '../../components/EchoCard';
 import { NoteCard } from '../../components/NoteCard';
-import { formatDisplayDate, getCurrentWeek, getGreeting, getTodayKey } from '../../services/date';
+import { getDailyWhisper } from '../../data/whispers';
+import { formatDisplayDate, getCurrentWeek, getTodayKey } from '../../services/date';
+import type { EchoItem } from '../../services/echo';
 
 interface HomeViewProps {
   preferredName?: string;
   todayPreview?: string;
+  echo?: EchoItem | null;
   entryDates?: ReadonlySet<string>;
   away?: boolean;
   showReminderNudge?: boolean;
@@ -26,6 +30,7 @@ function staggerStyle(delayMs: number): CSSProperties {
 export function HomeView({
   preferredName,
   todayPreview,
+  echo = null,
   entryDates = EMPTY_DATES,
   away = false,
   showReminderNudge = false,
@@ -35,18 +40,18 @@ export function HomeView({
   onSelectDate,
   onStartWriting,
 }: HomeViewProps) {
-  const greeting = getGreeting();
   const displayName = preferredName?.trim() || 'you';
   const weekDays = getCurrentWeek();
   const todayKey = getTodayKey();
   const todayLabel = formatDisplayDate(todayKey);
+  const dailyWhisper = getDailyWhisper(todayKey);
 
   return (
     <main
       aria-label="Home"
-      className="mx-auto flex w-full max-w-[660px] flex-1 flex-col gap-5 overflow-y-auto px-5 pt-4 pb-[112px] sm:gap-6 sm:px-6 md:justify-center md:gap-8 md:px-8 md:pt-8 md:pb-[124px]"
+      className="mx-auto flex w-full max-w-[660px] flex-1 flex-col gap-5 overflow-y-auto px-5 pt-4 pb-[112px] sm:gap-6 sm:px-6 md:justify-center md:gap-7 md:px-8 md:pt-8 md:pb-[124px]"
     >
-      <div className="home-head flex flex-col gap-5 md:gap-7" data-away={away}>
+      <div className="home-head flex flex-col gap-5 md:gap-6" data-away={away}>
         <header
           style={staggerStyle(0)}
           className="stagger-item grid grid-cols-[48px_1fr_48px] items-start text-center"
@@ -61,39 +66,54 @@ export function HomeView({
             <CalendarDays size={21} strokeWidth={1.75} aria-hidden="true" />
           </button>
 
-          <div className="flex min-w-0 flex-col items-center pt-0.5">
-            <p
+          <div className="flex min-w-0 flex-col items-center justify-center self-center pt-0.5">
+            <h1
+              aria-label={`Hey, ${displayName}`}
+              className="flex flex-wrap items-baseline justify-center gap-x-1.5"
               style={{
-                fontSize: 'var(--text-sm)',
-                lineHeight: 1.3,
-                color: 'var(--muted)',
+                fontSize: 'var(--text-lg)',
+                lineHeight: 1.25,
               }}
             >
-              {greeting}
-            </p>
-            <div className="relative flex flex-col items-center">
-              <h1
-                className="font-semibold tracking-[-0.02em]"
-                style={{
-                  fontSize: 'var(--text-lg)',
-                  lineHeight: 1.25,
-                  color: 'var(--ink)',
-                }}
-              >
-                {displayName}
-              </h1>
-              <span
-                aria-hidden="true"
-                className="mirror-reflection pointer-events-none -mt-2 select-none font-semibold tracking-[-0.02em]"
-                style={{
-                  fontSize: 'var(--text-lg)',
-                  lineHeight: 1.1,
-                  color: 'var(--ink)',
-                }}
-              >
+              <span className="greet-mask">
+                <span
+                  className="greet-word font-serif-italic"
+                  style={{
+                    ['--word-delay' as string]: '0ms',
+                    color: 'var(--muted)',
+                    fontWeight: 400,
+                  }}
+                >
+                  Hey,
+                </span>
+              </span>
+              <span className="greet-mask">
+                <span
+                  className="greet-word font-semibold tracking-[-0.025em]"
+                  style={{
+                    ['--word-delay' as string]: '90ms',
+                    color: 'var(--ink)',
+                  }}
+                >
+                  {displayName}
+                </span>
+              </span>
+            </h1>
+            <span
+              aria-hidden="true"
+              className="mirror-reflection pointer-events-none -mt-2 flex select-none items-baseline justify-center gap-x-1.5"
+              style={{
+                fontSize: 'var(--text-lg)',
+                lineHeight: 1.05,
+              }}
+            >
+              <span className="font-serif-italic" style={{ color: 'var(--muted)', fontWeight: 400 }}>
+                Hey,
+              </span>
+              <span className="font-semibold tracking-[-0.025em]" style={{ color: 'var(--ink)' }}>
                 {displayName}
               </span>
-            </div>
+            </span>
           </div>
 
           <button
@@ -122,7 +142,7 @@ export function HomeView({
           type="button"
           onClick={onStartWriting}
           style={{
-            ...staggerStyle(80),
+            ...staggerStyle(75),
             color: 'var(--muted)',
             fontSize: 'var(--text-base)',
           }}
@@ -133,15 +153,22 @@ export function HomeView({
       )}
 
       <div
-        style={staggerStyle(showReminderNudge ? 120 : 90)}
+        style={staggerStyle(showReminderNudge ? 110 : 85)}
         className="stagger-item flex flex-1 flex-col md:flex-none"
       >
         <NoteCard
           dateLabel={todayLabel}
           preview={todayPreview}
+          placeholder={dailyWhisper}
           onClick={onStartWriting}
         />
       </div>
+
+      {echo && (
+        <div style={staggerStyle(135)} className="stagger-item">
+          <EchoCard echo={echo} onOpen={onSelectDate} />
+        </div>
+      )}
 
       {installPrompt}
     </main>
