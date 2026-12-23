@@ -1,0 +1,223 @@
+/**
+ * Lossless bidirectional converter between Notion-style editor blocks
+ * and portable Markdown strings stored in JournalEntry.content.
+ */
+
+export type BlockType = 'p' | 'h1' | 'h2' | 'h3' | 'h4' | 'todo' | 'bullet' | 'quote' | 'divider';
+
+export interface EditorBlock {
+  id: string;
+  type: BlockType;
+  html: string; // Safe inline HTML only: <strong>, <em>, <mark>, <br>
+  checked?: boolean;
+}
+
+let blockCounter = 0;
+
+export function createBlockId(): string {
+  blockCounter += 1;
+  return `blk-${Date.now().toString(36)}-${blockCounter}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+export function createEmptyBlock(type: BlockType = 'p'): EditorBlock {
+  return {
+    id: createBlockId(),
+    type,
+    html: '',
+    checked: type === 'todo' ? false : undefined,
+  };
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function unescapeHtml(html: string): string {
+  return html
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&');
+}
+
+/**
+ * Converts plain inline Markdown (**bold**, *italic*, ==highlight==)
+ * into safe inline HTML for contentEditable rendering.
+ */
+export function inlineMarkdownToHtml(text: string): string {
+  const escaped = escapeHtml(text);
+  return escaped
+    .replace(/==([^=\n]+)==/g, '<mark class="mark-highlight">$1</mark>')
+    .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+}
+
+/**
+ * Strips any unsafe tags or attributes, keeping only clean inline formatting.
+ */
+export function sanitizeInlineHtml(raw: string): string {
+  if (!raw) return '';
+  if (typeof DOMParser === 'undefined') {
+    return raw.replace(/<(?!\/?(strong|b|em|i|mark|br)\b)[^>]*>/gi, '');
+  }
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(`<div>${raw}</div>`, 'text/html');
+  const root = doc.body.firstElementChild;
+  if (!root) return '';
+
+  function cleanNode(node: Node): string {
+    if (node.nodeType === Node.TEXT_NODE) {
+      return escapeHtml(node.textContent ?? '');
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) {
+      return '';
+    }
+    const el = node as HTMLElement;
+    const tag = el.tagName.toLowerCase();
+    const inner = Array.from(el.childNodes).map(cleanNode).join('');
+
+    if (tag === 'strong' || tag === 'b') {
+      return inner ? `<strong>${inner}</strong>` : '';
+    }
+    if (tag === 'em' || tag === 'i') {
+      return inner ? `<em>${inner}</em>` : '';
+    }
+    if (tag === 'mark') {
+      return inner ? `<mark class="mark-highlight">${inner}</mark>` : '';
+    }
+    if (tag === 'br') {
+      return '';
+    }
+    return inner;
+  }
+
+  return Array.from(root.childNodes).map(cleanNode).join('');
+}
+
+/**
+ * Converts safe inline HTML back into portable Markdown (**bold**, *italic*, ==highlight==).
+ */
+export function inlineHtmlToMarkdown(raw: string): string {
+  const clean = sanitizeInlineHtml(raw);
+  const converted = clean
+    .replace(/<mark[^>]*>([\s\S]*?)<\/mark>/gi, '==$1==')
+    .replace(/<(?:strong|b)>([\s\S]*?)<\/(?:strong|b)>/gi, '**$1**')
+    .replace(/<(?:em|i)>([\s\S]*?)<\/(?:em|i)>/gi, '*$1*');
+  return unescapeHtml(converted);
+}
+
+/**
+ * Parses a stored Markdown string into an array of structured Notion blocks.
+ */
+export function markdownToBlocks(markdown: string): EditorBlock[] {
+  if (!markdown || markdown.trim().length === 0) {
+    return [createEmptyBlock('p')];
+  }
+
+  const lines = markdown.split('\n');
+  const blocks: EditorBlock[] = lines.map((line) => {
+    const trimmed = line.trim();
+
+    if (/^---+$/.test(trimmed)) {
+      return { id: createBlockId(), type: 'divider', html: '' };
+    }
+
+    const hMatch = /^(#{1,4})\s+(.*)$/.exec(line);
+    if (hMatch) {
+      const level = (hMatch[1] ?? '#').length as 1 | 2 | 3 | 4;
+      return {
+        id: createBlockId(),
+        type: `h${level}` as BlockType,
+        html: inlineMarkdownToHtml(hMatch[2] ?? ''),
+      };
+    }
+
+    const todoMatch = /^-\s+\[([ xX])\]\s*(.*)$/.exec(line);
+    if (todoMatch) {
+      return {
+        id: createBlockId(),
+        type: 'todo',
+        checked: (todoMatch[1] ?? ' ').toLowerCase() === 'x',
+        html: inlineMarkdownToHtml(todoMatch[2] ?? ''),
+      };
+    }
+
+    const bulletMatch = /^-\s+(.*)$/.exec(line);
+    if (bulletMatch) {
+      return {
+        id: createBlockId(),
+        type: 'bullet',
+        html: inlineMarkdownToHtml(bulletMatch[1] ?? ''),
+      };
+    }
+
+    const quoteMatch = /^>\s+(.*)$/.exec(line);
+    if (quoteMatch) {
+      return {
+        id: createBlockId(),
+        type: 'quote',
+        html: inlineMarkdownToHtml(quoteMatch[1] ?? ''),
+      };
+    }
+
+    return {
+      id: createBlockId(),
+      type: 'p',
+      html: inlineMarkdownToHtml(line),
+    };
+  });
+
+  return blocks.length > 0 ? blocks : [createEmptyBlock('p')];
+}
+
+/**
+ * Serializes structured Notion blocks back into clean, portable Markdown.
+ */
+export function blocksToMarkdown(blocks: readonly EditorBlock[]): string {
+  const lines = blocks.map((block) => {
+    if (block.type === 'divider') return '---';
+    const md = inlineHtmlToMarkdown(block.html);
+    if (block.type === 'h1') return `# ${md}`;
+    if (block.type === 'h2') return `## ${md}`;
+    if (block.type === 'h3') return `### ${md}`;
+    if (block.type === 'h4') return `#### ${md}`;
+    if (block.type === 'todo') return `- [${block.checked ? 'x' : ' '}] ${md}`;
+    if (block.type === 'bullet') return `- ${md}`;
+    if (block.type === 'quote') return `> ${md}`;
+    return md;
+  });
+
+  // Trim trailing all-empty document to pure empty string (never save empty rows).
+  const joined = lines.join('\n');
+  if (joined.replace(/\s+/g, '').length === 0) return '';
+  return joined;
+}
+
+/**
+ * Detects Notion-style markdown prefix shortcuts at the start of a text node
+ * (e.g. "# ", "## ", "[] ", "- [ ] ", "- ", "> ", "---").
+ */
+export function detectBlockShortcut(plainText: string): {
+  type: BlockType;
+  remainder: string;
+} | null {
+  if (/^####\s$/.test(plainText)) return { type: 'h4', remainder: '' };
+  if (/^###\s$/.test(plainText)) return { type: 'h3', remainder: '' };
+  if (/^##\s$/.test(plainText)) return { type: 'h2', remainder: '' };
+  if (/^#\s$/.test(plainText)) return { type: 'h1', remainder: '' };
+  if (/^(\[\s?\]|-\s\[\s?\])\s$/.test(plainText)) return { type: 'todo', remainder: '' };
+  if (/^[-*]\s$/.test(plainText)) return { type: 'bullet', remainder: '' };
+  if (/^>\s$/.test(plainText)) return { type: 'quote', remainder: '' };
+  if (plainText === '---') return { type: 'divider', remainder: '' };
+
+  // Also handle pasting/typing quickly like "# Title"
+  const hFast = /^(#{1,4})\s+(.+)$/.exec(plainText);
+  if (hFast) {
+    const level = (hFast[1] ?? '#').length as 1 | 2 | 3 | 4;
+    return { type: `h${level}` as BlockType, remainder: hFast[2] ?? '' };
+  }
+  return null;
+}

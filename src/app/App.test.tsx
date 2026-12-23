@@ -11,7 +11,7 @@ describe('MIRR end-to-end app flow', () => {
     delete document.documentElement.dataset.theme;
   });
 
-  it('shows skippable Welcome once, reference Home sheet, writes/saves/persists, and navigates via TopBar', async () => {
+  it('shows skippable Welcome once, Hey greeting above TopBar, read-only Home card opening Notion editor, and persists', async () => {
     const user = userEvent.setup();
     render(<App />);
 
@@ -26,27 +26,28 @@ describe('MIRR end-to-end app flow', () => {
     const homeMain = screen.getByRole('main', { name: 'Home' });
     expect(within(homeMain).getByRole('heading', { name: 'Hey, Adnan' })).toBeInTheDocument();
 
-    // Tapping the paper note opens the editor
+    // Tapping the reference card opens the full Notion editor page
     await user.click(within(homeMain).getByRole('button', { name: /write note for/i }));
     const editor = screen.getByRole('dialog', { name: /journal entry for/i });
-    const textarea = within(editor).getByRole('textbox', { name: 'Journal entry' });
-    await user.type(textarea, 'A calm evening page.');
+    const editable = within(editor).getByRole('textbox', { name: 'Journal text' });
+    await user.click(editable);
+    await user.type(editable, 'A calm evening page.');
     await user.click(within(editor).getByRole('button', { name: 'Keep this page' }));
 
     await waitFor(() => {
       expect(screen.getByText('Kept. This page is yours.')).toBeInTheDocument();
     });
 
-    // Home white paper updates with live text and Tap to continue
+    // Home reference card updates with preview and Tap to edit
     expect(within(homeMain).getByText('A calm evening page.')).toBeInTheDocument();
-    expect(within(homeMain).getByText('Tap to continue')).toBeInTheDocument();
+    expect(within(homeMain).getByText('Tap to edit')).toBeInTheDocument();
 
-    // Navigate to Journal via Sage Bookmark icon in TopBar
+    // Navigate to Journal via Sage Bookmark icon
     await user.click(within(homeMain).getByRole('button', { name: 'Journal' }));
     const journalMain = screen.getByRole('main', { name: 'Journal' });
     expect(within(journalMain).getByText('A calm evening page.')).toBeInTheDocument();
 
-    // Navigate to Settings via ••• button in TopBar
+    // Navigate to Settings via ••• button
     await user.click(within(journalMain).getByRole('button', { name: 'Settings' }));
     const settingsMain = screen.getByRole('main', { name: 'Settings' });
     expect(within(settingsMain).getByText(/not encrypted/i)).toBeInTheDocument();
@@ -56,7 +57,7 @@ describe('MIRR end-to-end app flow', () => {
     expect(screen.getByRole('main', { name: 'Home' })).toBeInTheDocument();
   });
 
-  it('lets user skip welcome, open prompts, and launch Draw mode via floating blue squiggle pill', async () => {
+  it('opens Draw canvas above text via blue squiggle pill and keeps Draw mode open', async () => {
     const user = userEvent.setup();
     render(<App />);
 
@@ -68,13 +69,13 @@ describe('MIRR end-to-end app flow', () => {
     });
     expect(screen.getByRole('heading', { name: 'Hey, you' })).toBeInTheDocument();
 
-    // Tapping blue squiggle opens straight into Draw mode on the dot grid
+    // Blue squiggle opens editor with Draw canvas right above writing area
     await user.click(screen.getByRole('button', { name: "Draw on today's page" }));
     const editor = screen.getByRole('dialog', { name: /journal entry for/i });
     expect(within(editor).getByLabelText('Drawing canvas')).toBeInTheDocument();
+    expect(within(editor).getByRole('textbox', { name: 'Journal text' })).toBeInTheDocument();
 
-    // Switch to Write mode and check Prompt button
-    await user.click(within(editor).getByRole('tab', { name: 'Write' }));
+    // Prompt toggle works cleanly
     await user.click(within(editor).getByRole('button', { name: 'Prompt' }));
     expect(
       within(editor).getByRole('group', { name: 'Optional writing prompts' }),

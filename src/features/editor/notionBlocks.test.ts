@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest';
+import {
+  blocksToMarkdown,
+  detectBlockShortcut,
+  markdownToBlocks,
+  sanitizeInlineHtml,
+} from './notionBlocks';
+
+describe('notionBlocks converter', () => {
+  it('round-trips H1-H4, todo checkboxes, bullets, quotes, dividers, and inline styles losslessly', () => {
+    const md = [
+      '# Main Title',
+      '## Section',
+      '### Sub',
+      '#### Label',
+      'Normal **bold** and *italic* and ==highlight== text',
+      '- [ ] Buy milk',
+      '- [x] Morning walk',
+      '- Bullet item',
+      '> Quiet quote',
+      '---',
+    ].join('\n');
+
+    const blocks = markdownToBlocks(md);
+    expect(blocks.map((b) => b.type)).toEqual([
+      'h1',
+      'h2',
+      'h3',
+      'h4',
+      'p',
+      'todo',
+      'todo',
+      'bullet',
+      'quote',
+      'divider',
+    ]);
+    expect(blocks[5]?.checked).toBe(false);
+    expect(blocks[6]?.checked).toBe(true);
+    expect(blocks[4]?.html).toContain('<strong>bold</strong>');
+    expect(blocks[4]?.html).toContain('<em>italic</em>');
+    expect(blocks[4]?.html).toContain('<mark class="mark-highlight">highlight</mark>');
+
+    expect(blocksToMarkdown(blocks)).toBe(md);
+  });
+
+  it('detects Notion markdown shortcuts cleanly', () => {
+    expect(detectBlockShortcut('# ')?.type).toBe('h1');
+    expect(detectBlockShortcut('## ')?.type).toBe('h2');
+    expect(detectBlockShortcut('### ')?.type).toBe('h3');
+    expect(detectBlockShortcut('#### ')?.type).toBe('h4');
+    expect(detectBlockShortcut('[] ')?.type).toBe('todo');
+    expect(detectBlockShortcut('- [ ] ')?.type).toBe('todo');
+    expect(detectBlockShortcut('- ')?.type).toBe('bullet');
+    expect(detectBlockShortcut('> ')?.type).toBe('quote');
+    expect(detectBlockShortcut('---')?.type).toBe('divider');
+    expect(detectBlockShortcut('regular text')).toBeNull();
+  });
+
+  it('sanitizes unsafe HTML while preserving safe inline formatting', () => {
+    const dirty = '<script>alert(1)</script><b onclick="x()">Hi</b> <mark>glow</mark>';
+    const clean = sanitizeInlineHtml(dirty);
+    expect(clean).not.toContain('script');
+    expect(clean).not.toContain('onclick');
+    expect(clean).toContain('<strong>Hi</strong>');
+    expect(clean).toContain('<mark class="mark-highlight">glow</mark>');
+  });
+
+  it('serializes blank block document to empty string so empty rows are never stored', () => {
+    const blocks = markdownToBlocks('');
+    expect(blocksToMarkdown(blocks)).toBe('');
+  });
+});

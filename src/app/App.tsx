@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FloatingActionPill } from '../components/FloatingActionPill';
 import { Toast } from '../components/Toast';
 import { EditorSheet, type EditorMode } from '../features/editor/EditorSheet';
-import { toggleCheckboxLine } from '../features/editor/markdownFormat';
 import { HomeView } from '../features/home/HomeView';
 import { InstallBanner } from '../features/install/InstallBanner';
 import { useInstallPrompt } from '../features/install/useInstallPrompt';
@@ -181,48 +180,6 @@ export function App() {
     });
   }, []);
 
-  const handleHomeToggleCheckbox = useCallback(
-    (lineIndex: number) => {
-      if (!todayEntry) return;
-      const nextContent = toggleCheckboxLine(todayEntry.content, lineIndex);
-      void entriesService
-        .saveEntry({
-          date: todayEntry.date,
-          content: nextContent,
-          promptId: todayEntry.promptId,
-          tags: todayEntry.tags,
-          sealedUntil: todayEntry.sealedUntil,
-          sketchDataUrl: todayEntry.sketchDataUrl,
-        })
-        .then((saved) => handleEntrySaved(saved, todayEntry.date));
-    },
-    [todayEntry, handleEntrySaved],
-  );
-
-  const handleHomeTagsChange = useCallback(
-    (nextTags: string[]) => {
-      if (!todayEntry) {
-        // Save a subtle tag draft only when user adds text/sketch, OR persist immediately
-        // if entry exists. Keep empty-entry invariant by storing on existing entry only.
-        if (nextTags.length > 0) {
-          showToast('Start writing to save tags on today\'s page.');
-        }
-        return;
-      }
-      void entriesService
-        .saveEntry({
-          date: todayEntry.date,
-          content: todayEntry.content,
-          promptId: todayEntry.promptId,
-          tags: nextTags,
-          sealedUntil: todayEntry.sealedUntil,
-          sketchDataUrl: todayEntry.sketchDataUrl,
-        })
-        .then((saved) => handleEntrySaved(saved, todayEntry.date));
-    },
-    [todayEntry, handleEntrySaved, showToast],
-  );
-
   const handleUnsealEntry = useCallback(
     async (dateKey: string) => {
       const unsealed = await entriesService.unsealEntry(dateKey);
@@ -379,9 +336,6 @@ export function App() {
           onOpenSettings={() => setActiveTab('settings')}
           onSelectDate={(dateKey) => openEditor(dateKey, 'write')}
           onStartWriting={() => openEditor(todayKey, 'write')}
-          onStartDrawing={() => openEditor(todayKey, 'draw')}
-          onToggleCheckbox={handleHomeToggleCheckbox}
-          onTagsChange={handleHomeTagsChange}
         />
       )}
 
