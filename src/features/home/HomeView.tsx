@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { CalendarDays, CircleUserRound } from 'lucide-react';
 import { DateStrip } from '../../components/DateStrip';
 import { NoteCard } from '../../components/NoteCard';
@@ -16,6 +17,10 @@ interface HomeViewProps {
 }
 
 const EMPTY_DATES: ReadonlySet<string> = new Set();
+
+function staggerStyle(delayMs: number): CSSProperties {
+  return { '--stagger-delay': `${delayMs}ms` } as CSSProperties;
+}
 
 export function HomeView({
   preferredName,
@@ -37,16 +42,13 @@ export function HomeView({
   return (
     <main
       aria-label="Home"
-      className="view-enter mx-auto flex w-full max-w-[660px] flex-1 flex-col gap-5 overflow-y-auto px-5 pt-4 pb-[112px] sm:gap-6 sm:px-6 md:justify-center md:gap-8 md:px-8 md:pt-8 md:pb-[124px]"
+      className="mx-auto flex w-full max-w-[660px] flex-1 flex-col gap-5 overflow-y-auto px-5 pt-4 pb-[112px] sm:gap-6 sm:px-6 md:justify-center md:gap-8 md:px-8 md:pt-8 md:pb-[124px]"
     >
-      <div
-        className="home-head flex flex-col gap-5 md:gap-7"
-        style={{
-          transform: away ? 'translateY(-130%)' : 'translateY(0)',
-          opacity: away ? 0 : 1,
-        }}
-      >
-        <header className="grid grid-cols-[48px_1fr_48px] items-start text-center">
+      <div className="home-head flex flex-col gap-5 md:gap-7" data-away={away}>
+        <header
+          style={staggerStyle(0)}
+          className="stagger-item grid grid-cols-[48px_1fr_48px] items-start text-center"
+        >
           <button
             type="button"
             onClick={onOpenCalendar}
@@ -103,29 +105,35 @@ export function HomeView({
           </button>
         </header>
 
-        <DateStrip
-          days={weekDays}
-          entryDates={entryDates}
-          selectedDate={todayKey}
-          onSelectDate={onSelectDate}
-        />
+        <div style={staggerStyle(45)} className="stagger-item">
+          <DateStrip
+            days={weekDays}
+            entryDates={entryDates}
+            selectedDate={todayKey}
+            onSelectDate={onSelectDate}
+          />
+        </div>
       </div>
 
       {showReminderNudge && (
         <button
           type="button"
           onClick={onStartWriting}
-          className="font-serif-italic ghost-btn flex min-h-[44px] w-full items-center justify-center rounded-[16px] border-0 bg-transparent px-4 text-center"
           style={{
+            ...staggerStyle(80),
             color: 'var(--muted)',
             fontSize: 'var(--text-base)',
           }}
+          className="stagger-item font-serif-italic ghost-btn flex min-h-[48px] w-full items-center justify-center rounded-[16px] border-0 bg-transparent px-4 text-center"
         >
           Whenever you&apos;re ready, today&apos;s page is open.
         </button>
       )}
 
-      <div className="flex flex-1 flex-col md:flex-none">
+      <div
+        style={staggerStyle(showReminderNudge ? 120 : 90)}
+        className="stagger-item flex flex-1 flex-col md:flex-none"
+      >
         <NoteCard
           dateLabel={todayLabel}
           preview={todayPreview}

@@ -1,5 +1,5 @@
-import { CalendarPlus, ChevronLeft, Download, FileJson, FileText } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { CalendarPlus, Check, ChevronLeft, Download, FileJson, FileText } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import type { JournalEntry, Settings, ThemePreference } from '../../services/db';
 import {
@@ -30,19 +30,40 @@ export function SettingsView({
 }: SettingsViewProps) {
   const [nameInput, setNameInput] = useState(settings.preferredName);
   const [nameError, setNameError] = useState<string | null>(null);
+  const [nameSaveState, setNameSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [confirmWipeOpen, setConfirmWipeOpen] = useState(false);
+  const saveFeedbackTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setNameInput(settings.preferredName);
   }, [settings.preferredName]);
 
+  useEffect(() => {
+    return () => {
+      if (saveFeedbackTimerRef.current !== null) {
+        window.clearTimeout(saveFeedbackTimerRef.current);
+      }
+    };
+  }, []);
+
   const handleNameChange = (value: string) => {
     setNameInput(value);
     const error = validatePreferredName(value);
     setNameError(error);
-    if (!error) {
-      void onUpdateSettings({ preferredName: value.trim() });
+    if (error) {
+      setNameSaveState('idle');
+      return;
     }
+    setNameSaveState('saving');
+    if (saveFeedbackTimerRef.current !== null) {
+      window.clearTimeout(saveFeedbackTimerRef.current);
+    }
+    void onUpdateSettings({ preferredName: value.trim() }).then(() => {
+      setNameSaveState('saved');
+      saveFeedbackTimerRef.current = window.setTimeout(() => {
+        setNameSaveState('idle');
+      }, 1600);
+    });
   };
 
   const handleThemeChange = (theme: ThemePreference) => {
@@ -98,9 +119,12 @@ export function SettingsView({
   return (
     <main
       aria-label="Settings"
-      className="view-enter mx-auto flex w-full max-w-[600px] flex-1 flex-col gap-5 overflow-y-auto px-5 pt-4 pb-[112px] sm:px-6 md:pt-8 md:pb-[124px]"
+      className="mx-auto flex w-full max-w-[600px] flex-1 flex-col gap-5 overflow-y-auto px-5 pt-4 pb-[112px] sm:px-6 md:pt-8 md:pb-[124px]"
     >
-      <header className="grid grid-cols-[48px_1fr_48px] items-center text-center">
+      <header
+        style={{ ['--stagger-delay' as string]: '0ms' }}
+        className="stagger-item grid grid-cols-[48px_1fr_48px] items-center text-center"
+      >
         <button
           type="button"
           onClick={onBack}
@@ -120,7 +144,8 @@ export function SettingsView({
 
       <section
         aria-label="Profile and appearance"
-        className="paper-card flex flex-col gap-2 rounded-[24px] p-5"
+        style={{ ['--stagger-delay' as string]: '40ms' }}
+        className="paper-card stagger-item flex flex-col gap-2 rounded-[24px] p-5"
       >
         <div className="flex flex-col gap-1">
           <div className="flex min-h-[52px] items-center justify-between gap-4">
@@ -143,7 +168,7 @@ export function SettingsView({
               }}
             />
           </div>
-          {nameError && (
+          {nameError ? (
             <p
               id="settings-name-error"
               role="alert"
@@ -152,6 +177,20 @@ export function SettingsView({
             >
               {nameError}
             </p>
+          ) : (
+            nameSaveState !== 'idle' && (
+              <p
+                role="status"
+                aria-live="polite"
+                className="flex items-center justify-end gap-1"
+                style={{ fontSize: 'var(--text-sm)', color: 'var(--muted)' }}
+              >
+                {nameSaveState === 'saved' && (
+                  <Check size={13} strokeWidth={2} aria-hidden="true" />
+                )}
+                <span>{nameSaveState === 'saving' ? 'Saving…' : 'Saved'}</span>
+              </p>
+            )
           )}
         </div>
 
@@ -187,7 +226,8 @@ export function SettingsView({
 
       <section
         aria-label="Reminders"
-        className="paper-card flex flex-col gap-2 rounded-[24px] p-5"
+        style={{ ['--stagger-delay' as string]: '80ms' }}
+        className="paper-card stagger-item flex flex-col gap-2 rounded-[24px] p-5"
       >
         <label className="flex min-h-[48px] cursor-pointer items-center justify-between gap-4">
           <span style={{ fontSize: 'var(--text-base)' }}>Gentle daily nudge</span>
@@ -247,7 +287,8 @@ export function SettingsView({
 
       <section
         aria-label="Export"
-        className="paper-card flex flex-col gap-3 rounded-[24px] p-5"
+        style={{ ['--stagger-delay' as string]: '120ms' }}
+        className="paper-card stagger-item flex flex-col gap-3 rounded-[24px] p-5"
       >
         <p className="font-medium" style={{ fontSize: 'var(--text-base)' }}>
           Export your journal
@@ -284,7 +325,8 @@ export function SettingsView({
 
       <section
         aria-label="Privacy and advanced settings"
-        className="paper-card flex flex-col rounded-[24px] px-5 py-2"
+        style={{ ['--stagger-delay' as string]: '160ms' }}
+        className="paper-card stagger-item flex flex-col rounded-[24px] px-5 py-2"
       >
         <details className="group">
           <summary
@@ -294,7 +336,7 @@ export function SettingsView({
             <span>Privacy</span>
             <span
               aria-hidden="true"
-              className="transition-transform group-open:rotate-45"
+              className="accordion-icon"
               style={{ color: 'var(--muted)' }}
             >
               +
@@ -318,7 +360,7 @@ export function SettingsView({
             <span>Advanced</span>
             <span
               aria-hidden="true"
-              className="transition-transform group-open:rotate-45"
+              className="accordion-icon"
               style={{ color: 'var(--muted)' }}
             >
               +

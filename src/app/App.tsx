@@ -174,6 +174,32 @@ export function App() {
   const editorOpen = editorDate !== null;
   const welcomeOpen = loaded && !settings.hasSeenWelcome;
 
+  if (!loaded) {
+    return (
+      <AppLayout>
+        <main
+          aria-label="Loading MIRR"
+          aria-busy="true"
+          className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center"
+        >
+          <span
+            className="font-semibold tracking-[-0.02em]"
+            style={{ fontSize: 'var(--text-lg)', color: 'var(--ink)' }}
+          >
+            MIRR
+          </span>
+          <span
+            aria-hidden="true"
+            data-pulsing="true"
+            className="status-dot h-1.5 w-1.5 rounded-full"
+            style={{ backgroundColor: 'var(--muted)' }}
+          />
+          <span className="sr-only">Loading your journal</span>
+        </main>
+      </AppLayout>
+    );
+  }
+
   return (
     <AppLayout>
       {activeTab === 'home' && (

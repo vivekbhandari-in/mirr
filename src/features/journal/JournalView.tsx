@@ -63,9 +63,12 @@ export function JournalView({
   return (
     <main
       aria-label="Journal"
-      className="view-enter mx-auto flex w-full max-w-[660px] flex-1 flex-col gap-5 overflow-y-auto px-5 pt-4 pb-[112px] sm:px-6 md:pt-8 md:pb-[124px] lg:max-w-[960px] lg:px-8"
+      className="mx-auto flex w-full max-w-[660px] flex-1 flex-col gap-5 overflow-y-auto px-5 pt-4 pb-[112px] sm:px-6 md:pt-8 md:pb-[124px] lg:max-w-[960px] lg:px-8"
     >
-      <header className="grid grid-cols-[48px_1fr_48px] items-center text-center">
+      <header
+        style={{ ['--stagger-delay' as string]: '0ms' }}
+        className="stagger-item grid grid-cols-[48px_1fr_48px] items-center text-center"
+      >
         <button
           type="button"
           onClick={onBack}
@@ -84,7 +87,10 @@ export function JournalView({
       </header>
 
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[360px_1fr] lg:gap-6">
-        <div className="lg:sticky lg:top-2">
+        <div
+          style={{ ['--stagger-delay' as string]: '45ms' }}
+          className="stagger-item lg:sticky lg:top-2"
+        >
           <MonthCalendar
             year={calendarMonth.year}
             monthIndex={calendarMonth.monthIndex}
@@ -95,7 +101,10 @@ export function JournalView({
           />
         </div>
 
-        <div className="flex min-w-0 flex-col gap-3">
+        <div
+          style={{ ['--stagger-delay' as string]: '80ms' }}
+          className="stagger-item flex min-w-0 flex-col gap-3"
+        >
           <div className="relative">
             <Search
               size={18}
@@ -133,7 +142,8 @@ export function JournalView({
 
           {filteredEntries.length === 0 ? (
             <section
-              className="paper-card flex flex-col items-center gap-4 rounded-[24px] px-6 py-10 text-center"
+              className="paper-card stagger-item flex flex-col items-center gap-4 rounded-[24px] px-6 py-10 text-center"
+              style={{ ['--stagger-delay' as string]: '90ms' }}
             >
               <p
                 className="font-serif-italic"
@@ -143,7 +153,21 @@ export function JournalView({
                   ? 'No page has those words. Try another.'
                   : 'Your first page is waiting.'}
               </p>
-              {!query.trim() && (
+              {query.trim() ? (
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  className="ghost-btn min-h-[48px] rounded-full border px-6 font-medium"
+                  style={{
+                    borderColor: 'var(--line)',
+                    backgroundColor: 'transparent',
+                    color: 'var(--ink)',
+                    fontSize: 'var(--text-sm)',
+                  }}
+                >
+                  Clear search
+                </button>
+              ) : (
                 <button
                   type="button"
                   onClick={onWriteToday}

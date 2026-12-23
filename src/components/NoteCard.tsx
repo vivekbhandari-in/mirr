@@ -63,7 +63,12 @@ export function NoteCard({ dateLabel, preview, onClick }: NoteCardProps) {
         >
           {hasPreview ? 'Tap to continue' : 'Tap to write'}
         </span>
-        <PenLine size={17} strokeWidth={1.75} aria-hidden="true" />
+        <PenLine
+          size={17}
+          strokeWidth={1.75}
+          aria-hidden="true"
+          className="note-pen-icon"
+        />
       </div>
     </button>
   );

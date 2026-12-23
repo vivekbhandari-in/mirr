@@ -1,4 +1,4 @@
-import { ChevronLeft, Sparkles, Trash2 } from 'lucide-react';
+import { Check, ChevronLeft, Sparkles, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Sheet } from '../../components/Sheet';
@@ -121,7 +121,7 @@ export function EditorSheet({
 
           <div className="min-w-0">
             <h2
-              className="truncate font-medium"
+              className="truncate font-medium tracking-[-0.01em]"
               style={{ fontSize: 'var(--text-base)', color: 'var(--ink)' }}
             >
               {displayDate}
@@ -129,14 +129,25 @@ export function EditorSheet({
             <p
               role="status"
               aria-live="polite"
-              className="truncate"
+              className="mt-0.5 flex items-center justify-center gap-1.5 truncate"
               style={{
                 fontSize: 'var(--text-sm)',
                 color: autosave.status === 'error' ? 'var(--ink)' : 'var(--muted)',
                 fontWeight: autosave.status === 'error' ? 500 : 400,
               }}
             >
-              {autosave.statusText}
+              {autosave.status === 'saving' && (
+                <span
+                  aria-hidden="true"
+                  data-pulsing="true"
+                  className="status-dot inline-block h-1.5 w-1.5 rounded-full"
+                  style={{ backgroundColor: 'var(--muted)' }}
+                />
+              )}
+              {autosave.status === 'saved' && (
+                <Check size={13} strokeWidth={2} aria-hidden="true" />
+              )}
+              <span className="truncate">{autosave.statusText}</span>
             </p>
           </div>
 
@@ -148,19 +159,19 @@ export function EditorSheet({
             className="ghost-btn flex items-center justify-center rounded-full border-0 bg-transparent"
             style={{
               color: 'var(--muted)',
-              opacity: canDelete ? 1 : 0.3,
+              opacity: canDelete ? 1 : 0.28,
             }}
           >
             <Trash2 size={18} strokeWidth={1.75} aria-hidden="true" />
           </button>
         </header>
 
-        <div className="flex flex-none items-center justify-between gap-2">
+        <div className="flex flex-none items-center justify-between gap-2 border-t pt-3" style={{ borderColor: 'var(--line)' }}>
           <button
             type="button"
             onClick={() => setPromptsOpen((prev) => !prev)}
             aria-expanded={promptsOpen}
-            className="ghost-btn flex min-h-[40px] min-w-0 items-center gap-1.5 rounded-full border px-3.5"
+            className="ghost-btn flex min-h-[48px] min-w-0 items-center gap-2 rounded-full border px-4"
             style={{
               borderColor: 'var(--line)',
               color: 'var(--muted)',
@@ -168,7 +179,7 @@ export function EditorSheet({
               fontSize: 'var(--text-sm)',
             }}
           >
-            <Sparkles size={14} strokeWidth={1.75} aria-hidden="true" />
+            <Sparkles size={15} strokeWidth={1.75} aria-hidden="true" />
             <span>{promptsOpen ? 'Hide prompts' : 'Need a prompt?'}</span>
           </button>
 
@@ -176,7 +187,7 @@ export function EditorSheet({
             <button
               type="button"
               onClick={() => autosave.setPromptId(undefined)}
-              className="min-h-[40px] min-w-0 rounded-full border-0 bg-transparent px-2"
+              className="ghost-btn min-h-[48px] min-w-[48px] rounded-full border-0 bg-transparent px-4"
               style={{ fontSize: 'var(--text-sm)', color: 'var(--muted)' }}
             >
               Clear
@@ -201,7 +212,7 @@ export function EditorSheet({
                     autosave.setPromptId(selected ? undefined : prompt.id);
                     textareaRef.current?.focus();
                   }}
-                  className="min-h-[40px] min-w-0 flex-none whitespace-nowrap rounded-full border px-4"
+                  className={`${!selected ? 'ghost-btn' : ''} min-h-[48px] min-w-0 flex-none whitespace-nowrap rounded-full border px-4`}
                   style={{
                     fontSize: 'var(--text-sm)',
                     borderColor: selected ? 'var(--ink)' : 'var(--line)',

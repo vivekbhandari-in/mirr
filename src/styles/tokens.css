@@ -1,40 +1,54 @@
-/* Design system tokens — docs/DESIGN.md */
+/* Design system tokens — 3 color roles, 2 fonts, 3 sizes, custom motion curves */
 :root {
+  /* Neutral surfaces & hairline */
   --bg: #f5f5f5;
   --card: #ffffff;
+  --line: #e8e8e8;
+  --surface-hover: #efefef;
+
+  /* Primary (ink) & Secondary (muted) */
   --ink: #202020;
   --muted: #6f6f6f;
-  --line: #e8e8e8;
-  --surface-hover: #f0f0f0;
-  --shadow-soft: 0 2px 12px rgba(0, 0, 0, 0.03), 0 12px 32px rgba(0, 0, 0, 0.025);
-  --shadow-hover: 0 6px 24px rgba(0, 0, 0, 0.055), 0 2px 8px rgba(0, 0, 0, 0.03);
-  --shadow-nav: 0 8px 28px rgba(0, 0, 0, 0.07), 0 2px 6px rgba(0, 0, 0, 0.03);
-  --reflection-fade: rgba(0, 0, 0, 0.18);
 
+  /* Ultra-diffuse monochrome elevation */
+  --shadow-soft: 0 2px 12px rgba(0, 0, 0, 0.03), 0 12px 32px rgba(0, 0, 0, 0.025);
+  --shadow-hover: 0 8px 28px rgba(0, 0, 0, 0.06), 0 2px 8px rgba(0, 0, 0, 0.03);
+  --shadow-nav: 0 8px 28px rgba(0, 0, 0, 0.07), 0 2px 6px rgba(0, 0, 0, 0.03);
+  --scrim: rgba(0, 0, 0, 0.34);
+
+  /* 2 fonts only */
   --font-sans: 'Poppins', system-ui, -apple-system, sans-serif;
   --font-serif: 'Playfair Display', Georgia, serif;
 
+  /* 3 sizes only */
   --text-sm: 13px;
   --text-base: 16px;
   --text-lg: 26px;
 
+  /* 8px spacing grid */
   --space-1: 8px;
   --space-2: 16px;
   --space-3: 24px;
   --space-4: 32px;
 
-  --radius-card: 24px;
+  /* Radius scale */
   --radius-control: 16px;
+  --radius-card: 24px;
   --radius-pill: 9999px;
 
-  --ease-sheet: cubic-bezier(0.7, 0, 0.2, 1);
-  --ease-pill: cubic-bezier(0.3, 1.35, 0.5, 1);
-  --ease-calm: cubic-bezier(0.16, 1, 0.3, 1);
-  --duration-press: 150ms;
-  --duration-hover: 220ms;
-  --duration-view: 400ms;
-  --duration-nav: 450ms;
-  --duration-sheet: 550ms;
+  /* Strong custom curves (never ease-in for UI) */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-pill: cubic-bezier(0.28, 1.24, 0.48, 1);
+
+  /* Durations: snappy exits, tactile presses */
+  --duration-press: 140ms;
+  --duration-hover: 200ms;
+  --duration-view: 340ms;
+  --duration-nav: 380ms;
+  --duration-sheet-in: 420ms;
+  --duration-sheet-out: 260ms;
 
   color-scheme: light;
 }
@@ -46,11 +60,11 @@
     --ink: #f1f1f1;
     --muted: #a0a0a0;
     --line: #2c2c2c;
-    --surface-hover: #242424;
+    --surface-hover: #252525;
     --shadow-soft: 0 4px 20px rgba(0, 0, 0, 0.24);
-    --shadow-hover: 0 10px 30px rgba(0, 0, 0, 0.36);
-    --shadow-nav: 0 10px 32px rgba(0, 0, 0, 0.48);
-    --reflection-fade: rgba(255, 255, 255, 0.18);
+    --shadow-hover: 0 12px 32px rgba(0, 0, 0, 0.38);
+    --shadow-nav: 0 10px 32px rgba(0, 0, 0, 0.5);
+    --scrim: rgba(0, 0, 0, 0.56);
     color-scheme: dark;
   }
 }
@@ -61,10 +75,10 @@
   --ink: #f1f1f1;
   --muted: #a0a0a0;
   --line: #2c2c2c;
-  --surface-hover: #242424;
+  --surface-hover: #252525;
   --shadow-soft: 0 4px 20px rgba(0, 0, 0, 0.24);
-  --shadow-hover: 0 10px 30px rgba(0, 0, 0, 0.36);
-  --shadow-nav: 0 10px 32px rgba(0, 0, 0, 0.48);
-  --reflection-fade: rgba(255, 255, 255, 0.18);
+  --shadow-hover: 0 12px 32px rgba(0, 0, 0, 0.38);
+  --shadow-nav: 0 10px 32px rgba(0, 0, 0, 0.5);
+  --scrim: rgba(0, 0, 0, 0.56);
   color-scheme: dark;
 }

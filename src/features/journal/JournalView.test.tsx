@@ -61,6 +61,11 @@ describe('JournalView', () => {
     expect(
       screen.getByText('No page has those words. Try another.'),
     ).toBeInTheDocument();
+
+    // Empty-state Clear search button restores entries cleanly
+    const clearButtons = screen.getAllByRole('button', { name: 'Clear search' });
+    await user.click(clearButtons[clearButtons.length - 1]!);
+    expect(screen.getByText('Long walk with good music.')).toBeInTheDocument();
   });
 
   it('requires confirmation before deleting an entry', async () => {

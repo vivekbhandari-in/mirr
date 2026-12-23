@@ -47,14 +47,14 @@ export function WelcomeSheet({ open, onComplete, onSkip }: WelcomeSheetProps) {
       <div className="mx-auto flex w-full max-w-[360px] flex-col items-center gap-6 py-4 text-center">
         <div className="flex flex-col items-center">
           <h1
-            className="font-semibold tracking-tight"
+            className="font-semibold tracking-[-0.02em]"
             style={{ fontSize: 'var(--text-lg)', lineHeight: 1.25 }}
           >
             MIRR
           </h1>
           <span
             aria-hidden="true"
-            className="mirror-reflection pointer-events-none -mt-1.5 select-none font-semibold tracking-tight"
+            className="mirror-reflection pointer-events-none -mt-2 select-none font-semibold tracking-[-0.02em]"
             style={{ fontSize: 'var(--text-lg)', lineHeight: 1.1 }}
           >
             MIRR
@@ -81,7 +81,7 @@ export function WelcomeSheet({ open, onComplete, onSkip }: WelcomeSheetProps) {
               maxLength={MAX_NAME_LENGTH + 5}
               aria-invalid={Boolean(nameError)}
               aria-describedby={nameError ? 'welcome-name-error' : undefined}
-              className="min-h-[48px] w-full rounded-[16px] border px-4 outline-none"
+              className="min-h-[50px] w-full rounded-[16px] border px-4 outline-none transition-colors duration-200"
               style={{
                 backgroundColor: 'var(--bg)',
                 borderColor: nameError ? 'var(--ink)' : 'var(--line)',
@@ -100,45 +100,54 @@ export function WelcomeSheet({ open, onComplete, onSkip }: WelcomeSheetProps) {
             )}
           </div>
 
-          <div
-            className="rounded-[20px] border px-4 py-2"
-            style={{ borderColor: 'var(--line)' }}
-          >
-            <label className="flex min-h-[48px] cursor-pointer items-center justify-between gap-3">
-              <span style={{ fontSize: 'var(--text-sm)', color: 'var(--ink)' }}>
-                Gentle daily nudge (optional)
+          {/* Keep onboarding focused on essential info; tuck optional nudge cleanly */}
+          <details className="border-t pt-1" style={{ borderColor: 'var(--line)' }}>
+            <summary
+              className="flex min-h-[48px] cursor-pointer list-none items-center justify-between px-1"
+              style={{ fontSize: 'var(--text-sm)', color: 'var(--muted)' }}
+            >
+              <span>Optional: gentle daily nudge</span>
+              <span aria-hidden="true" className="accordion-icon">
+                +
               </span>
-              <input
-                type="checkbox"
-                checked={reminderEnabled}
-                onChange={(event) => setReminderEnabled(event.target.checked)}
-                className="h-5 w-5 accent-[var(--ink)]"
-              />
-            </label>
-            {reminderEnabled && (
-              <div className="flex flex-col gap-1.5 pb-2">
-                <label className="flex min-h-[44px] items-center justify-between gap-3">
-                  <span style={{ fontSize: 'var(--text-sm)', color: 'var(--muted)' }}>
-                    Time
-                  </span>
-                  <input
-                    type="time"
-                    value={reminderTime}
-                    onChange={(event) => setReminderTime(event.target.value)}
-                    className="min-h-[40px] rounded-[12px] border px-3"
-                    style={{
-                      borderColor: 'var(--line)',
-                      backgroundColor: 'var(--bg)',
-                      fontSize: 'var(--text-sm)',
-                    }}
-                  />
-                </label>
-                <p style={{ fontSize: 'var(--text-sm)', color: 'var(--muted)', lineHeight: 1.45 }}>
-                  Shows a gentle note inside MIRR when you open it after this time. You can also add a real calendar reminder in Settings.
-                </p>
-              </div>
-            )}
-          </div>
+            </summary>
+            <div className="flex flex-col gap-2 px-1 pb-2">
+              <label className="flex min-h-[48px] cursor-pointer items-center justify-between gap-3">
+                <span style={{ fontSize: 'var(--text-sm)', color: 'var(--ink)' }}>
+                  Show nudge when I open MIRR
+                </span>
+                <input
+                  type="checkbox"
+                  checked={reminderEnabled}
+                  onChange={(event) => setReminderEnabled(event.target.checked)}
+                  className="h-5 w-5 accent-[var(--ink)]"
+                />
+              </label>
+              {reminderEnabled && (
+                <div className="flex flex-col gap-1.5">
+                  <label className="flex min-h-[48px] items-center justify-between gap-3">
+                    <span style={{ fontSize: 'var(--text-sm)', color: 'var(--muted)' }}>
+                      After time
+                    </span>
+                    <input
+                      type="time"
+                      value={reminderTime}
+                      onChange={(event) => setReminderTime(event.target.value)}
+                      className="min-h-[48px] rounded-[14px] border px-3"
+                      style={{
+                        borderColor: 'var(--line)',
+                        backgroundColor: 'var(--bg)',
+                        fontSize: 'var(--text-sm)',
+                      }}
+                    />
+                  </label>
+                  <p style={{ fontSize: 'var(--text-sm)', color: 'var(--muted)', lineHeight: 1.45 }}>
+                    Web apps without a server can&apos;t notify while closed. Calendar export is in Settings.
+                  </p>
+                </div>
+              )}
+            </div>
+          </details>
         </div>
 
         <div className="flex w-full flex-col gap-2">
@@ -157,7 +166,7 @@ export function WelcomeSheet({ open, onComplete, onSkip }: WelcomeSheetProps) {
           <button
             type="button"
             onClick={onSkip}
-            className="min-h-[48px] w-full rounded-full border-0 bg-transparent px-6"
+            className="ghost-btn min-h-[48px] w-full rounded-full border-0 bg-transparent px-6"
             style={{
               color: 'var(--muted)',
               fontSize: 'var(--text-sm)',

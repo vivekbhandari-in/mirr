@@ -20,13 +20,13 @@ export function BottomNav({ activeTab, onSelect, hidden = false }: BottomNavProp
   return (
     <nav
       aria-label="Primary navigation"
-      className="nav-shell fixed right-6 left-6 z-20 mx-auto flex max-w-[392px] rounded-full border p-1.5 md:max-w-[360px]"
+      data-hidden={hidden}
+      className="nav-shell fixed right-5 left-5 z-20 mx-auto flex max-w-[392px] rounded-full border p-1.5 md:max-w-[360px]"
       style={{
         bottom: 'calc(14px + env(safe-area-inset-bottom, 0px))',
         backgroundColor: 'var(--card)',
         borderColor: 'var(--line)',
         boxShadow: 'var(--shadow-nav)',
-        transform: hidden ? 'translateY(160%)' : 'translateY(0)',
       }}
     >
       <span
