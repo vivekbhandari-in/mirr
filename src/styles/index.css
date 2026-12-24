@@ -188,16 +188,49 @@
   pointer-events: none;
 }
 
-/* Home header gracefully glides away when editor opens */
-.home-head {
+/* Top curved Control-Center shade: retracts up smoothly on open, glides down on Back */
+.top-shade {
+  background-color: var(--card);
+  border: 1px solid var(--glass-border);
+  border-top: 0;
+  box-shadow: var(--shadow-shade);
+  transform-origin: center top;
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
   transition:
-    transform var(--duration-sheet-in) var(--ease-drawer),
-    opacity var(--duration-sheet-out) ease;
+    transform var(--duration-shade-in) var(--ease-drawer),
+    opacity 300ms var(--ease-out);
+  will-change: transform, opacity;
 }
 
-.home-head[data-away='true'] {
-  transform: translateY(-28px);
+.top-shade[data-away='true'] {
+  transform: translate3d(0, -108%, 0);
   opacity: 0;
+  transition:
+    transform var(--duration-shade-out) var(--ease-out),
+    opacity 200ms var(--ease-out);
+  pointer-events: none;
+}
+
+.top-shade[data-dragging='true'] {
+  transition: none;
+}
+
+/* Lower Home canvas gently recedes while editor opens and settles back on Back */
+.home-canvas {
+  transition:
+    transform var(--duration-shade-in) var(--ease-drawer),
+    opacity 280ms var(--ease-out);
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+}
+
+.home-canvas[data-away='true'] {
+  transform: translate3d(0, 20px, 0) scale(0.985);
+  opacity: 0.4;
+  transition:
+    transform var(--duration-shade-out) var(--ease-out),
+    opacity 200ms var(--ease-out);
 }
 
 /* Sheet transitions: transform & opacity only (never animate border-radius) */
@@ -745,8 +778,10 @@ details[open] .accordion-icon {
 
   .sheet-panel,
   .sheet-panel[data-open='true'],
-  .home-head,
-  .home-head[data-away='true'],
+  .top-shade,
+  .top-shade[data-away='true'],
+  .home-canvas,
+  .home-canvas[data-away='true'],
   .nav-shell,
   .nav-shell[data-hidden='true'],
   .paper-note-btn:hover,
@@ -756,6 +791,8 @@ details[open] .accordion-icon {
   }
 
   .nav-pill,
+  .top-shade,
+  .home-canvas,
   .sheet-panel,
   .sheet-backdrop,
   .toast-pill,

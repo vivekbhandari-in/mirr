@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { DateStrip } from '../../components/DateStrip';
 import { EchoCard } from '../../components/EchoCard';
 import { TopBar } from '../../components/TopBar';
@@ -60,6 +60,40 @@ export function HomeView({
   const hasTodayContent =
     hasTodayText || Boolean(todaySketchDataUrl) || Boolean(todayAnnotationDataUrl);
 
+  // Subtle Control-Center pull-up gesture on the top shade's grab bar
+  const [shadeDragY, setShadeDragY] = useState<number | null>(null);
+  const dragStartYRef = useRef<number | null>(null);
+
+  const handleShadeGrabStart = (event: React.PointerEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    dragStartYRef.current = event.clientY;
+    setShadeDragY(0);
+
+    const handleMove = (moveEvent: PointerEvent) => {
+      if (dragStartYRef.current === null) return;
+      const delta = moveEvent.clientY - dragStartYRef.current;
+      // Allow upward drag freely; damp downward pull past top edge
+      const damped = delta > 0 ? Math.min(24, delta * 0.28) : Math.max(-180, delta);
+      setShadeDragY(damped);
+    };
+
+    const handleUp = (upEvent: PointerEvent) => {
+      const startY = dragStartYRef.current;
+      dragStartYRef.current = null;
+      setShadeDragY(null);
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleUp);
+      window.removeEventListener('pointercancel', handleUp);
+      if (startY !== null && upEvent.clientY - startY < -48) {
+        onStartWriting();
+      }
+    };
+
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleUp);
+    window.addEventListener('pointercancel', handleUp);
+  };
+
   const doodlePreview = todaySketchDataUrl ? (
     <div
       className="dot-grid-paper flex w-full items-center justify-center overflow-hidden rounded-[12px] border p-1.5"
@@ -97,10 +131,18 @@ export function HomeView({
       aria-label="Home"
       className="mx-auto flex w-full max-w-[760px] flex-1 flex-col overflow-hidden"
     >
-      {/* Top stone tray: optical midline locks Calendar — Hey, {name} — Profile */}
-      <div
-        className="home-head flex flex-none flex-col gap-3 px-4 pt-4 pb-5 sm:px-6 md:px-8 md:pt-6"
+      {/* Top curved Control-Center shade: holds navbar, month & week strip;
+          slides UP off-screen when writing and glides back DOWN on Back. */}
+      <header
+        aria-label="Journal overview shade"
         data-away={away}
+        data-dragging={shadeDragY !== null}
+        style={
+          shadeDragY !== null
+            ? { transform: `translate3d(0, ${shadeDragY}px, 0)` }
+            : undefined
+        }
+        className="top-shade relative z-10 flex flex-none flex-col gap-3 rounded-b-[36px] px-4 pt-4 pb-2.5 sm:px-6 md:mx-4 md:px-8 md:pt-6"
       >
         <div style={staggerStyle(0)} className="stagger-item">
           <TopBar
@@ -156,20 +198,29 @@ export function HomeView({
             onSelectDate={onSelectDate}
           />
         </div>
-      </div>
 
-      {/* Rising crisp white paper sheet — zero scrollbars, calm read-only glimpse card */}
+        {/* Quiet centered bottom grab handle (swipe up or tap to hide shade & write) */}
+        <button
+          type="button"
+          onClick={onStartWriting}
+          onPointerDown={handleShadeGrabStart}
+          aria-label="Slide up to open today's page"
+          className="mx-auto flex h-6 min-h-[24px] w-24 items-center justify-center rounded-full border-0 bg-transparent p-0 touch-none"
+        >
+          <span
+            aria-hidden="true"
+            className="block h-[4px] w-10 rounded-full"
+            style={{ backgroundColor: 'color-mix(in srgb, var(--ink) 18%, transparent)' }}
+          />
+        </button>
+      </header>
+
+      {/* Open stone canvas beneath the top shade holding the calm Notepad card */}
       <section
         aria-label="Today's journal page"
-        style={staggerStyle(80)}
-        className="journal-sheet-surface no-scrollbar stagger-item flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overflow-x-hidden rounded-t-[32px] px-5 pt-3 pb-[110px] sm:px-7 md:mx-4 md:px-9 md:pb-[116px]"
+        data-away={away}
+        className="home-canvas no-scrollbar overscroll-contain flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overflow-x-hidden px-4 pt-5 pb-[110px] sm:px-6 md:px-8 md:pb-[116px]"
       >
-        <div
-          aria-hidden="true"
-          className="mx-auto h-1 w-10 flex-none rounded-full"
-          style={{ backgroundColor: 'var(--line)' }}
-        />
-
         {showReminderNudge && (
           <p
             className="font-serif-italic text-center"
@@ -187,12 +238,8 @@ export function HomeView({
               ? `Edit note for ${formatDisplayDate(todayKey)}`
               : `Write note for ${formatDisplayDate(todayKey)}`
           }
-          className="paper-note-btn group flex w-full min-w-0 flex-col gap-3 rounded-[24px] p-5 text-left sm:p-6"
-          style={{
-            backgroundColor: 'var(--card)',
-            borderColor: 'var(--line)',
-            boxShadow: 'var(--shadow-soft)',
-          }}
+          style={staggerStyle(80)}
+          className="paper-note-btn stagger-item group flex w-full min-w-0 flex-col gap-3 rounded-[26px] p-5 text-left sm:p-6"
         >
           <div
             className="flex w-full min-w-0 items-center justify-between gap-3 border-b pb-3"

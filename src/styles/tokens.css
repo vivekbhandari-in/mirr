@@ -38,6 +38,7 @@
   --shadow-soft: 0 2px 8px rgba(20, 26, 23, 0.04), 0 1px 2px rgba(20, 26, 23, 0.03);
   --shadow-hover: 0 6px 18px rgba(20, 26, 23, 0.07), 0 2px 4px rgba(20, 26, 23, 0.04);
   --shadow-sheet: 0 -2px 18px rgba(20, 26, 23, 0.035);
+  --shadow-shade: 0 10px 30px rgba(20, 26, 23, 0.075), 0 2px 6px rgba(20, 26, 23, 0.04);
   --shadow-nav: var(--glass-shadow);
   --scrim: rgba(20, 24, 22, 0.34);
 
@@ -74,6 +75,8 @@
   --duration-nav: 380ms;
   --duration-sheet-in: 420ms;
   --duration-sheet-out: 260ms;
+  --duration-shade-in: 420ms;
+  --duration-shade-out: 290ms;
 
   color-scheme: light;
 }
@@ -113,6 +116,7 @@
     --shadow-soft: 0 4px 20px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.06);
     --shadow-hover: 0 10px 30px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.09);
     --shadow-sheet: 0 -4px 28px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    --shadow-shade: 0 14px 36px rgba(0, 0, 0, 0.42), 0 2px 8px rgba(0, 0, 0, 0.28);
     --shadow-nav: var(--glass-shadow);
     --scrim: rgba(0, 0, 0, 0.58);
     color-scheme: dark;
@@ -153,6 +157,7 @@
   --shadow-soft: 0 4px 20px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.06);
   --shadow-hover: 0 10px 30px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.09);
   --shadow-sheet: 0 -4px 28px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --shadow-shade: 0 14px 36px rgba(0, 0, 0, 0.42), 0 2px 8px rgba(0, 0, 0, 0.28);
   --shadow-nav: var(--glass-shadow);
   --scrim: rgba(0, 0, 0, 0.58);
   color-scheme: dark;
