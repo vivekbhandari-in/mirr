@@ -34,9 +34,15 @@ export function DateStrip({
             onClick={() => onSelectDate(day.key)}
             className={`${!isHighlighted && !day.isFuture ? 'ghost-btn' : ''} mx-auto flex min-h-[62px] w-full max-w-[52px] min-w-0 flex-col items-center justify-center gap-1 rounded-[18px] px-0 py-2`}
             style={{
-              backgroundColor: isHighlighted ? 'var(--card)' : 'transparent',
-              border: isHighlighted ? '1px solid var(--glass-border)' : '1px solid transparent',
-              boxShadow: isHighlighted ? 'var(--shadow-soft)' : 'none',
+              backgroundColor: isHighlighted ? 'var(--glass-bg)' : 'transparent',
+              border: isHighlighted
+                ? '1px solid var(--glass-border)'
+                : '1px solid transparent',
+              boxShadow: isHighlighted
+                ? 'var(--glass-rim), var(--shadow-soft)'
+                : 'none',
+              backdropFilter: isHighlighted ? 'blur(12px)' : undefined,
+              WebkitBackdropFilter: isHighlighted ? 'blur(12px)' : undefined,
               opacity: day.isFuture ? 0.36 : 1,
               lineHeight: 1.2,
             }}

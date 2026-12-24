@@ -3,10 +3,7 @@ import {
   ChevronLeft,
   ChevronRight,
   GripVertical,
-  Highlighter,
   Lock,
-  PenTool,
-  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -19,9 +16,15 @@ import { addDaysToKey, formatDisplayDate, getTodayKey } from '../../services/dat
 import type { JournalEntry } from '../../services/db';
 import type { SaveEntryInput } from '../../services/entries';
 import { AnnotationOverlay } from './AnnotationOverlay';
-import { NotionEditor } from './NotionEditor';
+import { KeyboardGlassBar } from './KeyboardGlassBar';
+import {
+  NotionEditor,
+  type EditorSelectionState,
+  type NotionEditorHandle,
+} from './NotionEditor';
 import { SketchPad } from './SketchPad';
 import { useAutosave } from './useAutosave';
+import { useKeyboardOffset } from './useKeyboardOffset';
 
 export type EditorMode = 'write' | 'draw' | 'preview';
 
@@ -74,7 +77,13 @@ export function EditorSheet({
   const [hasExistingEntry, setHasExistingEntry] = useState(Boolean(initialEntry));
   const [turnDirection, setTurnDirection] = useState<'next' | 'prev' | null>(null);
   const [sessionId, setSessionId] = useState(0);
+  const [selectionState, setSelectionState] = useState<EditorSelectionState>({
+    hasSelection: false,
+    activeBlockType: 'p',
+    canUndo: false,
+  });
 
+  const editorRef = useRef<NotionEditorHandle | null>(null);
   const activeSessionRef = useRef<string | null>(null);
   const closingRef = useRef(false);
   const sealedUntilRef = useRef<string | null>(initialEntry?.sealedUntil ?? null);
@@ -84,6 +93,8 @@ export function EditorSheet({
   const tagsRef = useRef<string[]>(initialEntry?.tags ?? []);
   const contentRef = useRef<string>(initialEntry?.content ?? '');
   const doodleDragStartRef = useRef<number | null>(null);
+
+  const keyboardOffset = useKeyboardOffset(open && !annotateOpen);
 
   sealedUntilRef.current = sealedUntil;
   sketchRef.current = sketchDataUrl;
@@ -158,6 +169,7 @@ export function EditorSheet({
     if (closingRef.current) return;
     closingRef.current = true;
     setAnnotateOpen(false);
+    editorRef.current?.blur();
     const result = await autosave.flush();
     onClose({
       saved: result.ok,
@@ -341,7 +353,7 @@ export function EditorSheet({
   const todayKey = getTodayKey();
   const minSealDate = addDaysToKey(todayKey, 1);
   const isSealedFuture = Boolean(sealedUntil && sealedUntil > todayKey);
-  const placeholderText = date ? getDailyWhisper(date) : 'Write anything…';
+  const placeholderText = date ? getDailyWhisper(date) : "What's on your mind…";
 
   const pageTurnClass =
     turnDirection === 'next'
@@ -358,28 +370,57 @@ export function EditorSheet({
         onBackdropClick={() => void handleClose()}
         maxWidthClass="md:max-w-[780px]"
       >
+        <div
+          aria-hidden="true"
+          className="mx-auto -mt-1 mb-1 h-[3.5px] w-9 flex-none rounded-full"
+          style={{ backgroundColor: 'rgba(31, 33, 32, 0.16)' }}
+        />
+
         <header className="grid flex-none grid-cols-[48px_1fr_48px] items-center text-center">
           <button
             type="button"
             onClick={() => void handleClose()}
             aria-label="Back"
-            className="ghost-btn flex items-center justify-center rounded-full border-0 bg-transparent"
-            style={{ color: 'var(--ink)' }}
+            className="header-pill-btn ghost-btn flex h-10 min-h-[40px] w-10 min-w-[40px] items-center justify-center justify-self-start rounded-full"
           >
-            <ChevronLeft size={22} strokeWidth={1.75} aria-hidden="true" />
+            <ChevronLeft size={19} strokeWidth={1.85} aria-hidden="true" />
           </button>
 
-          <div className="min-w-0">
-            <h2
-              className="truncate font-semibold tracking-[-0.015em]"
-              style={{ fontSize: 'var(--text-base)', color: 'var(--ink)' }}
-            >
-              {displayDate}
-            </h2>
+          <div className="flex min-w-0 flex-col items-center">
+            <div className="flex items-center gap-1">
+              {prevDate && (
+                <button
+                  type="button"
+                  aria-label="Previous page"
+                  onClick={() => void handleTurnToDate(prevDate, 'prev')}
+                  className="ghost-btn flex h-7 min-h-[28px] w-7 min-w-[28px] items-center justify-center rounded-full border-0 bg-transparent"
+                  style={{ color: 'var(--muted)' }}
+                >
+                  <ChevronLeft size={15} strokeWidth={1.8} aria-hidden="true" />
+                </button>
+              )}
+              <h2
+                className="truncate font-semibold tracking-[-0.015em]"
+                style={{ fontSize: 'var(--text-base)', color: 'var(--ink)' }}
+              >
+                {displayDate}
+              </h2>
+              {nextDate && (
+                <button
+                  type="button"
+                  aria-label="Next page"
+                  onClick={() => void handleTurnToDate(nextDate, 'next')}
+                  className="ghost-btn flex h-7 min-h-[28px] w-7 min-w-[28px] items-center justify-center rounded-full border-0 bg-transparent"
+                  style={{ color: 'var(--muted)' }}
+                >
+                  <ChevronRight size={15} strokeWidth={1.8} aria-hidden="true" />
+                </button>
+              )}
+            </div>
             <p
               role="status"
               aria-live="polite"
-              className="mt-0.5 flex items-center justify-center gap-1.5 truncate"
+              className="flex items-center justify-center gap-1.5 truncate"
               style={{
                 fontSize: 'var(--text-sm)',
                 color: autosave.status === 'error' ? 'var(--ink)' : 'var(--muted)',
@@ -395,7 +436,7 @@ export function EditorSheet({
                 />
               )}
               {autosave.status === 'saved' && (
-                <Check size={13} strokeWidth={2.2} aria-hidden="true" style={{ color: 'var(--sage)' }} />
+                <Check size={12} strokeWidth={2.3} aria-hidden="true" style={{ color: 'var(--sage)' }} />
               )}
               <span className="truncate">{autosave.statusText}</span>
             </p>
@@ -406,140 +447,38 @@ export function EditorSheet({
             onClick={() => setConfirmDeleteOpen(true)}
             disabled={!canDelete}
             aria-label="Delete entry"
-            className="ghost-btn flex items-center justify-center rounded-full border-0 bg-transparent"
-            style={{
-              color: 'var(--muted)',
-              opacity: canDelete ? 1 : 0.28,
-            }}
+            className="header-pill-btn ghost-btn flex h-10 min-h-[40px] w-10 min-w-[40px] items-center justify-center justify-self-end rounded-full"
+            style={{ opacity: canDelete ? 1 : 0.32 }}
           >
-            <Trash2 size={18} strokeWidth={1.75} aria-hidden="true" />
+            <Trash2 size={17} strokeWidth={1.8} aria-hidden="true" />
           </button>
         </header>
 
+        {/* Clean distraction-free paper canvas with hidden scrollbar */}
         <div
           key={`session-${sessionId}`}
-          className={`no-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pt-1 pb-4 ${pageTurnClass}`}
+          className={`no-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pt-1 pb-24 ${pageTurnClass}`}
         >
-          {/* Minimal quiet action row above writing area */}
-          <div
-            className="flex flex-none flex-wrap items-center justify-between gap-2 border-t pt-3"
-            style={{ borderColor: 'var(--line)' }}
-          >
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setAnnotateOpen(false);
-                  setDrawOpen((prev) => !prev);
-                }}
-                aria-expanded={drawOpen}
-                aria-label={drawOpen ? 'Hide drawing pad' : 'Draw'}
-                className={`${drawOpen ? '' : 'ghost-btn'} flex h-9 min-h-[36px] items-center gap-1.5 rounded-full border px-3.5 font-medium`}
+          <div className="flex flex-none items-center justify-between gap-2">
+            <TagBar tags={tags} onChange={handleTagsChange} />
+            {isSealedFuture && sealedUntil && (
+              <span
+                className="inline-flex items-center gap-1 rounded-full px-2.5 py-1"
                 style={{
-                  borderColor: drawOpen ? 'var(--pen-blue)' : 'var(--line)',
-                  backgroundColor: drawOpen ? 'var(--pen-blue-soft)' : 'transparent',
-                  color: drawOpen ? 'var(--pen-blue)' : 'var(--ink)',
+                  backgroundColor: 'var(--ink)',
+                  color: 'var(--card)',
                   fontSize: 'var(--text-sm)',
                 }}
               >
-                <PenTool size={14} strokeWidth={1.85} aria-hidden="true" />
-                <span>{drawOpen ? 'Done doodle' : sketchDataUrl ? 'Doodle' : 'Draw'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setDrawOpen(false);
-                  setAnnotateOpen((prev) => !prev);
-                }}
-                aria-pressed={annotateOpen}
-                aria-label="Draw over text"
-                className={`${annotateOpen ? '' : 'ghost-btn'} flex h-9 min-h-[36px] items-center gap-1.5 rounded-full border px-3.5 font-medium`}
-                style={{
-                  borderColor: annotateOpen ? 'var(--ink)' : 'var(--line)',
-                  backgroundColor: annotateOpen
-                    ? 'var(--highlighter)'
-                    : annotationDataUrl
-                      ? 'var(--card-subtle)'
-                      : 'transparent',
-                  color: annotateOpen ? 'var(--highlighter-text)' : 'var(--ink)',
-                  fontSize: 'var(--text-sm)',
-                }}
-              >
-                <Highlighter size={14} strokeWidth={1.9} aria-hidden="true" />
-                <span>{annotateOpen ? 'Annotating' : 'Mark text'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setPromptsOpen((prev) => !prev)}
-                aria-expanded={promptsOpen}
-                aria-label="Prompt"
-                className={`${promptsOpen ? '' : 'ghost-btn'} flex h-9 min-h-[36px] items-center gap-1.5 rounded-full border px-3.5`}
-                style={{
-                  borderColor: promptsOpen ? 'var(--ink)' : 'var(--line)',
-                  backgroundColor: promptsOpen ? 'var(--ink)' : 'transparent',
-                  color: promptsOpen ? 'var(--card)' : 'var(--muted)',
-                  fontSize: 'var(--text-sm)',
-                }}
-              >
-                <Sparkles size={13} strokeWidth={1.8} aria-hidden="true" />
-                <span>Prompt</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setSealPickerOpen((prev) => !prev)}
-                aria-expanded={sealPickerOpen}
-                aria-label={isSealedFuture ? 'Sealed capsule settings' : 'Seal'}
-                className={`${!isSealedFuture ? 'ghost-btn' : ''} flex h-9 min-h-[36px] items-center gap-1.5 rounded-full border px-3.5`}
-                style={{
-                  borderColor: isSealedFuture ? 'var(--ink)' : 'var(--line)',
-                  backgroundColor: isSealedFuture ? 'var(--ink)' : 'transparent',
-                  color: isSealedFuture ? 'var(--card)' : 'var(--muted)',
-                  fontSize: 'var(--text-sm)',
-                }}
-              >
-                <Lock size={13} strokeWidth={1.8} aria-hidden="true" />
-                <span>
-                  {isSealedFuture && sealedUntil
-                    ? formatDisplayDate(sealedUntil, { day: 'numeric', month: 'short' })
-                    : 'Seal'}
-                </span>
-              </button>
-            </div>
-
-            {(prevDate || nextDate) && (
-              <div className="flex items-center" role="group" aria-label="Turn pages">
-                <button
-                  type="button"
-                  disabled={!prevDate}
-                  aria-label="Previous page"
-                  onClick={() => prevDate && void handleTurnToDate(prevDate, 'prev')}
-                  className="ghost-btn flex h-9 min-h-[36px] w-9 min-w-[36px] items-center justify-center rounded-full border-0 bg-transparent"
-                  style={{ color: 'var(--muted)', opacity: prevDate ? 1 : 0.25 }}
-                >
-                  <ChevronLeft size={18} strokeWidth={1.75} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  disabled={!nextDate}
-                  aria-label="Next page"
-                  onClick={() => nextDate && void handleTurnToDate(nextDate, 'next')}
-                  className="ghost-btn flex h-9 min-h-[36px] w-9 min-w-[36px] items-center justify-center rounded-full border-0 bg-transparent"
-                  style={{ color: 'var(--muted)', opacity: nextDate ? 1 : 0.25 }}
-                >
-                  <ChevronRight size={18} strokeWidth={1.75} aria-hidden="true" />
-                </button>
-              </div>
+                <Lock size={11} strokeWidth={2} aria-hidden="true" />
+                <span>{formatDisplayDate(sealedUntil, { day: 'numeric', month: 'short' })}</span>
+              </span>
             )}
           </div>
 
-          <TagBar tags={tags} onChange={handleTagsChange} />
-
           {sealPickerOpen && (
             <div
-              className="editor-mode-enter flex flex-none flex-wrap items-center justify-between gap-3 rounded-[14px] border px-4 py-3"
+              className="editor-mode-enter flex flex-none flex-wrap items-center justify-between gap-3 rounded-[16px] border px-4 py-3"
               style={{ borderColor: 'var(--line)', backgroundColor: 'var(--card-subtle)' }}
             >
               <div className="min-w-0">
@@ -600,9 +539,7 @@ export function EditorSheet({
                     key={prompt.id}
                     type="button"
                     aria-pressed={selected}
-                    onClick={() =>
-                      autosave.setPromptId(selected ? undefined : prompt.id)
-                    }
+                    onClick={() => autosave.setPromptId(selected ? undefined : prompt.id)}
                     className={`${!selected ? 'ghost-btn' : ''} h-9 min-h-[36px] min-w-0 flex-none whitespace-nowrap rounded-full border px-3.5`}
                     style={{
                       fontSize: 'var(--text-sm)',
@@ -663,6 +600,14 @@ export function EditorSheet({
                       Hold to move {sketchPosition === 'top' ? 'below text' : 'above text'}
                     </span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setDrawOpen(false)}
+                    className="ghost-btn h-7 min-h-[28px] rounded-full border-0 bg-transparent px-2.5 font-medium"
+                    style={{ fontSize: 'var(--text-sm)', color: 'var(--pen-blue)' }}
+                  >
+                    Done
+                  </button>
                 </div>
                 <SketchPad
                   initialDataUrl={sketchDataUrl ?? undefined}
@@ -713,6 +658,7 @@ export function EditorSheet({
             const textNode = (
               <div key="text-layer" className="relative flex flex-1 flex-col">
                 <NotionEditor
+                  ref={editorRef}
                   key={`notion-${sessionId}-${date ?? ''}`}
                   sessionKey={`notion-${sessionId}-${date ?? ''}`}
                   initialMarkdown={autosave.content}
@@ -721,6 +667,7 @@ export function EditorSheet({
                     contentRef.current = nextMd;
                     autosave.setContent(nextMd);
                   }}
+                  onSelectionStateChange={setSelectionState}
                 />
                 <AnnotationOverlay
                   active={annotateOpen}
@@ -744,22 +691,33 @@ export function EditorSheet({
             );
           })()}
         </div>
-
-        <div className="flex flex-none justify-center pt-1">
-          <button
-            type="button"
-            onClick={() => void handleClose()}
-            className="min-h-[50px] w-full rounded-full border-0 px-8 font-medium md:w-auto md:min-w-[220px]"
-            style={{
-              backgroundColor: 'var(--ink)',
-              color: 'var(--card)',
-              fontSize: 'var(--text-base)',
-            }}
-          >
-            {isSealedFuture ? 'Seal this page' : 'Keep this page'}
-          </button>
-        </div>
       </Sheet>
+
+      {/* Morphing Liquid-Glass Keyboard Bar (matches uploaded screenshots!) */}
+      <KeyboardGlassBar
+        visible={open && !annotateOpen && !confirmDeleteOpen}
+        keyboardOffset={keyboardOffset}
+        hasSelection={selectionState.hasSelection}
+        activeBlockType={selectionState.activeBlockType}
+        canUndo={selectionState.canUndo}
+        drawOpen={drawOpen}
+        annotateOpen={annotateOpen}
+        onUndo={() => editorRef.current?.undo()}
+        onToggleDraw={() => {
+          setAnnotateOpen(false);
+          setDrawOpen((prev) => !prev);
+        }}
+        onToggleAnnotate={() => {
+          setDrawOpen(false);
+          setAnnotateOpen((prev) => !prev);
+        }}
+        onTogglePrompts={() => setPromptsOpen((prev) => !prev)}
+        onToggleSeal={() => setSealPickerOpen((prev) => !prev)}
+        onBlockType={(type) => editorRef.current?.setBlockType(type)}
+        onInsertDivider={() => editorRef.current?.insertDivider()}
+        onInlineFormat={(cmd) => editorRef.current?.inlineFormat(cmd)}
+        onDismissKeyboard={() => editorRef.current?.blur()}
+      />
 
       <ConfirmDialog
         open={confirmDeleteOpen}

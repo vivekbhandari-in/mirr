@@ -10,12 +10,12 @@ interface RichPreviewProps {
 }
 
 /**
- * Parses ==highlight==, **bold**, and *italic* inline tokens safely
- * into React nodes without dangerouslySetInnerHTML.
+ * Parses ==highlight==, **bold**, *italic*, ~~strike~~, `code`, and <u>underline</u>
+ * safely into React nodes without dangerouslySetInnerHTML.
  */
 function renderInline(text: string): ReactNode[] {
   const tokens: ReactNode[] = [];
-  const pattern = /(==[^=]+==|\*\*[^*]+\*\*|\*[^*]+\*)/g;
+  const pattern = /(<u>[\s\S]*?<\/u>|`[^`]+`|~~[^~]+~~|==[^=]+==|\*\*[^*]+\*\*|\*[^*]+\*)/gi;
   let lastIndex = 0;
   let match: RegExpExecArray | null = pattern.exec(text);
   let keyIdx = 0;
@@ -25,7 +25,25 @@ function renderInline(text: string): ReactNode[] {
       tokens.push(text.slice(lastIndex, match.index));
     }
     const raw = match[0];
-    if (raw.startsWith('==') && raw.endsWith('==')) {
+    if (/^<u>/i.test(raw) && /<\/u>$/i.test(raw)) {
+      tokens.push(
+        <u key={`u-${keyIdx}`} className="underline decoration-1 underline-offset-4">
+          {raw.slice(3, -4)}
+        </u>,
+      );
+    } else if (raw.startsWith('`') && raw.endsWith('`')) {
+      tokens.push(
+        <code key={`c-${keyIdx}`} className="inline-code">
+          {raw.slice(1, -1)}
+        </code>,
+      );
+    } else if (raw.startsWith('~~') && raw.endsWith('~~')) {
+      tokens.push(
+        <s key={`s-${keyIdx}`} className="line-through opacity-75">
+          {raw.slice(2, -2)}
+        </s>,
+      );
+    } else if (raw.startsWith('==') && raw.endsWith('==')) {
       tokens.push(
         <mark key={`m-${keyIdx}`} className="mark-highlight font-medium">
           {raw.slice(2, -2)}

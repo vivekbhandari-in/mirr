@@ -1,0 +1,535 @@
+import {
+  Bold,
+  CheckSquare,
+  Code2,
+  Highlighter,
+  Italic,
+  Keyboard,
+  List,
+  Lock,
+  Minus,
+  Plus,
+  Quote,
+  Sparkles,
+  Strikethrough,
+  Underline,
+  Undo2,
+} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import type { BlockType } from './notionBlocks';
+
+interface KeyboardGlassBarProps {
+  visible: boolean;
+  keyboardOffset: number;
+  hasSelection: boolean;
+  activeBlockType: BlockType;
+  canUndo: boolean;
+  drawOpen: boolean;
+  annotateOpen: boolean;
+  onUndo: () => void;
+  onToggleDraw: () => void;
+  onToggleAnnotate: () => void;
+  onTogglePrompts: () => void;
+  onToggleSeal: () => void;
+  onBlockType: (type: BlockType) => void;
+  onInsertDivider: () => void;
+  onInlineFormat: (cmd: 'bold' | 'italic' | 'underline' | 'strike' | 'code' | 'highlight') => void;
+  onDismissKeyboard: () => void;
+}
+
+const STYLE_OPTIONS: readonly { type: BlockType; label: string; weight: number }[] = [
+  { type: 'h1', label: 'H1', weight: 700 },
+  { type: 'h2', label: 'H2', weight: 600 },
+  { type: 'h3', label: 'H3', weight: 600 },
+  { type: 'h4', label: 'H4', weight: 500 },
+  { type: 'p', label: 'Body', weight: 400 },
+];
+
+/**
+ * Pixel-crafted liquid-glass floating bottom bar riding directly above the
+ * mobile virtual keyboard via visualViewport translateY offset.
+ *
+ * - Idle state:           ( Aa  ↶ | +  ~blue | ⌨ )
+ * - Text-selected state:  ( Aa  B  I  U  S  ~  </>  Highlighter | ⌨ )
+ */
+export function KeyboardGlassBar({
+  visible,
+  keyboardOffset,
+  hasSelection,
+  activeBlockType,
+  canUndo,
+  drawOpen,
+  annotateOpen,
+  onUndo,
+  onToggleDraw,
+  onToggleAnnotate,
+  onTogglePrompts,
+  onToggleSeal,
+  onBlockType,
+  onInsertDivider,
+  onInlineFormat,
+  onDismissKeyboard,
+}: KeyboardGlassBarProps) {
+  const [menu, setMenu] = useState<'none' | 'style' | 'insert'>('none');
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (menu === 'none') return;
+    const handleOutside = (event: MouseEvent | TouchEvent) => {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(event.target as Node)
+      ) {
+        setMenu('none');
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+    };
+  }, [menu]);
+
+  useEffect(() => {
+    if (!visible) setMenu('none');
+  }, [visible]);
+
+  if (!visible) return null;
+
+  const bottomBase = keyboardOffset > 0 ? 10 : 16;
+
+  return (
+    <div
+      ref={containerRef}
+      style={{
+        bottom:
+          keyboardOffset > 0
+            ? `${bottomBase}px`
+            : `calc(${bottomBase}px + env(safe-area-inset-bottom, 0px))`,
+        transform: `translate(-50%, -${keyboardOffset}px)`,
+        transition: 'transform 160ms var(--ease-out)',
+      }}
+      className="fixed left-1/2 z-50 flex w-[min(430px,calc(100%-24px))] flex-col items-center gap-2"
+    >
+      {/* Glass Style Menu (Aa) */}
+      {menu === 'style' && (
+        <div
+          role="menu"
+          aria-label="Text styles"
+          className="glass-popover flex w-full flex-col gap-2 rounded-[22px] p-2.5"
+        >
+          <div className="flex items-center justify-between gap-1">
+            {STYLE_OPTIONS.map((opt) => {
+              const selected = activeBlockType === opt.type;
+              return (
+                <button
+                  key={opt.type}
+                  type="button"
+                  role="menuitem"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    onBlockType(opt.type);
+                    setMenu('none');
+                  }}
+                  className="flex h-10 min-h-[40px] flex-1 items-center justify-center rounded-full border-0 px-2"
+                  style={{
+                    backgroundColor: selected ? 'var(--ink)' : 'transparent',
+                    color: selected ? 'var(--card)' : 'var(--ink)',
+                    fontSize: 'var(--text-sm)',
+                    fontWeight: opt.weight,
+                  }}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+          <div className="h-px w-full" style={{ backgroundColor: 'var(--line)' }} />
+          <div className="grid grid-cols-4 gap-1">
+            <button
+              type="button"
+              role="menuitem"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                onBlockType('todo');
+                setMenu('none');
+              }}
+              className="ghost-btn flex h-10 min-h-[40px] flex-col items-center justify-center gap-0.5 rounded-[14px] border-0 bg-transparent"
+              style={{
+                color: activeBlockType === 'todo' ? 'var(--sage)' : 'var(--ink)',
+                fontSize: 'var(--text-sm)',
+              }}
+              aria-label="Checklist"
+            >
+              <CheckSquare size={16} strokeWidth={1.85} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                onBlockType('bullet');
+                setMenu('none');
+              }}
+              className="ghost-btn flex h-10 min-h-[40px] items-center justify-center rounded-[14px] border-0 bg-transparent"
+              style={{ color: 'var(--ink)' }}
+              aria-label="Bullet list"
+            >
+              <List size={17} strokeWidth={1.85} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                onBlockType('quote');
+                setMenu('none');
+              }}
+              className="ghost-btn flex h-10 min-h-[40px] items-center justify-center rounded-[14px] border-0 bg-transparent"
+              style={{ color: 'var(--ink)' }}
+              aria-label="Quote"
+            >
+              <Quote size={15} strokeWidth={1.85} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                onInsertDivider();
+                setMenu('none');
+              }}
+              className="ghost-btn flex h-10 min-h-[40px] items-center justify-center rounded-[14px] border-0 bg-transparent"
+              style={{ color: 'var(--ink)' }}
+              aria-label="Divider line"
+            >
+              <Minus size={17} strokeWidth={1.85} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Glass Insert Menu (+) */}
+      {menu === 'insert' && (
+        <div
+          role="menu"
+          aria-label="Insert block"
+          className="glass-popover grid w-full grid-cols-3 gap-1.5 rounded-[22px] p-2.5"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              onBlockType('todo');
+              setMenu('none');
+            }}
+            className="ghost-btn flex h-11 min-h-[44px] items-center justify-center gap-1.5 rounded-[14px] border-0 bg-transparent px-2"
+            style={{ fontSize: 'var(--text-sm)', color: 'var(--ink)' }}
+          >
+            <CheckSquare size={15} strokeWidth={1.85} aria-hidden="true" />
+            <span>Check</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              onBlockType('bullet');
+              setMenu('none');
+            }}
+            className="ghost-btn flex h-11 min-h-[44px] items-center justify-center gap-1.5 rounded-[14px] border-0 bg-transparent px-2"
+            style={{ fontSize: 'var(--text-sm)', color: 'var(--ink)' }}
+          >
+            <List size={15} strokeWidth={1.85} aria-hidden="true" />
+            <span>List</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              onInsertDivider();
+              setMenu('none');
+            }}
+            className="ghost-btn flex h-11 min-h-[44px] items-center justify-center gap-1.5 rounded-[14px] border-0 bg-transparent px-2"
+            style={{ fontSize: 'var(--text-sm)', color: 'var(--ink)' }}
+          >
+            <Minus size={15} strokeWidth={1.85} aria-hidden="true" />
+            <span>Line</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              onTogglePrompts();
+              setMenu('none');
+            }}
+            className="ghost-btn flex h-11 min-h-[44px] items-center justify-center gap-1.5 rounded-[14px] border-0 bg-transparent px-2"
+            style={{ fontSize: 'var(--text-sm)', color: 'var(--ink)' }}
+          >
+            <Sparkles size={14} strokeWidth={1.85} aria-hidden="true" />
+            <span>Prompt</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              onToggleSeal();
+              setMenu('none');
+            }}
+            className="ghost-btn flex h-11 min-h-[44px] items-center justify-center gap-1.5 rounded-[14px] border-0 bg-transparent px-2"
+            style={{ fontSize: 'var(--text-sm)', color: 'var(--ink)' }}
+          >
+            <Lock size={14} strokeWidth={1.85} aria-hidden="true" />
+            <span>Seal</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              onToggleAnnotate();
+              setMenu('none');
+            }}
+            className="ghost-btn flex h-11 min-h-[44px] items-center justify-center gap-1.5 rounded-[14px] border-0 bg-transparent px-2"
+            style={{ fontSize: 'var(--text-sm)', color: 'var(--ink)' }}
+          >
+            <Highlighter size={14} strokeWidth={1.85} aria-hidden="true" />
+            <span>Mark</span>
+          </button>
+        </div>
+      )}
+
+      {/* Main Liquid-Glass Floating Pill */}
+      <div
+        role="toolbar"
+        aria-label={hasSelection ? 'Text style toolbar' : 'Editor toolbar'}
+        className="glass-pill flex h-[54px] w-full items-center justify-between overflow-hidden rounded-full px-2"
+      >
+        {!hasSelection ? (
+          <div
+            key="idle-bar"
+            className="toolbar-morph flex w-full items-center justify-between gap-0.5"
+          >
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setMenu((prev) => (prev === 'style' ? 'none' : 'style'))}
+              aria-label="Text styles"
+              aria-expanded={menu === 'style'}
+              className="ghost-btn flex h-10 min-h-[40px] flex-1 items-center justify-center rounded-full border-0 bg-transparent font-medium tracking-[-0.02em]"
+              style={{
+                backgroundColor: menu === 'style' ? 'var(--surface-hover)' : 'transparent',
+                color: 'var(--ink)',
+                fontSize: 'var(--text-base)',
+              }}
+            >
+              Aa
+            </button>
+
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={onUndo}
+              disabled={!canUndo}
+              aria-label="Undo"
+              className="ghost-btn flex h-10 min-h-[40px] flex-1 items-center justify-center rounded-full border-0 bg-transparent"
+              style={{
+                color: 'var(--ink)',
+                opacity: canUndo ? 1 : 0.34,
+              }}
+            >
+              <Undo2 size={18} strokeWidth={1.85} aria-hidden="true" />
+            </button>
+
+            <span aria-hidden="true" className="h-5 w-px flex-none" style={{ backgroundColor: 'var(--line)' }} />
+
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setMenu((prev) => (prev === 'insert' ? 'none' : 'insert'))}
+              aria-label="Insert"
+              aria-expanded={menu === 'insert'}
+              className="ghost-btn flex h-10 min-h-[40px] flex-1 items-center justify-center rounded-full border-0 bg-transparent"
+              style={{
+                backgroundColor: menu === 'insert' ? 'var(--surface-hover)' : 'transparent',
+                color: 'var(--ink)',
+              }}
+            >
+              <Plus size={20} strokeWidth={1.9} aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setMenu('none');
+                onToggleDraw();
+              }}
+              aria-label="Draw"
+              aria-pressed={drawOpen}
+              className="ghost-btn flex h-10 min-h-[40px] flex-1 items-center justify-center rounded-full border-0"
+              style={{
+                backgroundColor: drawOpen ? 'var(--pen-blue-soft)' : 'transparent',
+                color: 'var(--pen-blue)',
+              }}
+            >
+              <svg width="24" height="15" viewBox="0 0 28 18" fill="none" aria-hidden="true">
+                <path
+                  d="M3 13.5C5.2 6.5 8 4 9.5 11.5C11 17 13.8 5.2 15.8 11.2C17.4 15.6 20 8.5 22 10.5C23.5 12 24.5 11 25.5 9.5"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+
+            <span aria-hidden="true" className="h-5 w-px flex-none" style={{ backgroundColor: 'var(--line)' }} />
+
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setMenu('none');
+                onDismissKeyboard();
+              }}
+              aria-label="Dismiss keyboard"
+              className="ghost-btn flex h-10 min-h-[40px] flex-1 items-center justify-center rounded-full border-0 bg-transparent"
+              style={{ color: 'var(--ink)' }}
+            >
+              <Keyboard size={18} strokeWidth={1.75} aria-hidden="true" />
+            </button>
+          </div>
+        ) : (
+          <div
+            key="selection-bar"
+            className="toolbar-morph no-scrollbar flex w-full items-center justify-between gap-0.5 overflow-x-auto"
+          >
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setMenu((prev) => (prev === 'style' ? 'none' : 'style'))}
+              aria-label="Text styles"
+              aria-expanded={menu === 'style'}
+              className="ghost-btn flex h-10 min-h-[40px] min-w-[38px] flex-1 items-center justify-center rounded-full border-0 bg-transparent font-medium tracking-[-0.02em]"
+              style={{ color: 'var(--ink)', fontSize: 'var(--text-sm)' }}
+            >
+              Aa
+            </button>
+
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => onInlineFormat('bold')}
+              aria-label="Bold"
+              className="ghost-btn flex h-10 min-h-[40px] min-w-[36px] flex-1 items-center justify-center rounded-full border-0 bg-transparent"
+              style={{ color: 'var(--ink)' }}
+            >
+              <Bold size={16} strokeWidth={2.4} aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => onInlineFormat('italic')}
+              aria-label="Italic"
+              className="ghost-btn flex h-10 min-h-[40px] min-w-[36px] flex-1 items-center justify-center rounded-full border-0 bg-transparent"
+              style={{ color: 'var(--ink)' }}
+            >
+              <Italic size={16} strokeWidth={2} aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => onInlineFormat('underline')}
+              aria-label="Underline"
+              className="ghost-btn flex h-10 min-h-[40px] min-w-[36px] flex-1 items-center justify-center rounded-full border-0 bg-transparent"
+              style={{ color: 'var(--ink)' }}
+            >
+              <Underline size={16} strokeWidth={1.95} aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => onInlineFormat('strike')}
+              aria-label="Strikethrough"
+              className="ghost-btn flex h-10 min-h-[40px] min-w-[36px] flex-1 items-center justify-center rounded-full border-0 bg-transparent"
+              style={{ color: 'var(--ink)' }}
+            >
+              <Strikethrough size={16} strokeWidth={1.95} aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setMenu('none');
+                onToggleAnnotate();
+              }}
+              aria-label="Draw over text"
+              aria-pressed={annotateOpen}
+              className="ghost-btn flex h-10 min-h-[40px] min-w-[38px] flex-1 items-center justify-center rounded-full border-0 bg-transparent"
+              style={{ color: annotateOpen ? 'var(--pen-blue)' : 'var(--ink)' }}
+            >
+              <svg width="20" height="13" viewBox="0 0 28 18" fill="none" aria-hidden="true">
+                <path
+                  d="M3 13.5C5.2 6.5 8 4 9.5 11.5C11 17 13.8 5.2 15.8 11.2C17.4 15.6 20 8.5 22 10.5C23.5 12 24.5 11 25.5 9.5"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => onInlineFormat('code')}
+              aria-label="Inline code"
+              className="ghost-btn flex h-10 min-h-[40px] min-w-[36px] flex-1 items-center justify-center rounded-full border-0 bg-transparent"
+              style={{ color: 'var(--ink)' }}
+            >
+              <Code2 size={16} strokeWidth={1.9} aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => onInlineFormat('highlight')}
+              aria-label="Highlight"
+              className="flex h-9 min-h-[36px] min-w-[36px] flex-1 items-center justify-center rounded-full border-0"
+              style={{
+                backgroundColor: 'var(--highlighter)',
+                color: 'var(--highlighter-text)',
+              }}
+            >
+              <Highlighter size={15} strokeWidth={2} aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setMenu('none');
+                onDismissKeyboard();
+              }}
+              aria-label="Dismiss keyboard"
+              className="ghost-btn flex h-10 min-h-[40px] min-w-[36px] flex-1 items-center justify-center rounded-full border-0 bg-transparent"
+              style={{ color: 'var(--ink)' }}
+            >
+              <Keyboard size={17} strokeWidth={1.75} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

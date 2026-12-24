@@ -32,7 +32,7 @@ describe('MIRR end-to-end app flow', () => {
     const editable = within(editor).getByRole('textbox', { name: 'Journal text' });
     await user.click(editable);
     await user.type(editable, 'A calm evening page.');
-    await user.click(within(editor).getByRole('button', { name: 'Keep this page' }));
+    await user.click(within(editor).getByRole('button', { name: 'Back' }));
 
     await waitFor(() => {
       expect(screen.getByText('Kept. This page is yours.')).toBeInTheDocument();
@@ -71,7 +71,9 @@ describe('MIRR end-to-end app flow', () => {
 
     await user.click(screen.getByRole('button', { name: /write note for/i }));
     const editor = screen.getByRole('dialog', { name: /journal entry for/i });
-    await user.click(within(editor).getByRole('button', { name: 'Draw over text' }));
+    const toolbar = screen.getByRole('toolbar', { name: 'Editor toolbar' });
+    await user.click(within(toolbar).getByRole('button', { name: 'Insert' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Mark' }));
     expect(within(editor).getByRole('toolbar', { name: 'Draw over text tools' })).toBeInTheDocument();
     await user.click(within(editor).getByRole('button', { name: 'Done' }));
     expect(within(editor).queryByRole('toolbar', { name: 'Draw over text tools' })).not.toBeInTheDocument();
@@ -95,13 +97,15 @@ describe('MIRR end-to-end app flow', () => {
     expect(within(editor).getByLabelText('Drawing canvas')).toBeInTheDocument();
     expect(within(editor).getByRole('textbox', { name: 'Journal text' })).toBeInTheDocument();
 
-    // Prompt toggle works cleanly
-    await user.click(within(editor).getByRole('button', { name: 'Prompt' }));
+    // Prompt toggle works cleanly via the floating glass Insert popover
+    const toolbar = screen.getByRole('toolbar', { name: 'Editor toolbar' });
+    await user.click(within(toolbar).getByRole('button', { name: 'Insert' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Prompt' }));
     expect(
       within(editor).getByRole('group', { name: 'Optional writing prompts' }),
     ).toBeInTheDocument();
 
-    await user.click(within(editor).getByRole('button', { name: 'Keep this page' }));
+    await user.click(within(editor).getByRole('button', { name: 'Back' }));
     expect(await db.entries.count()).toBe(0);
   });
 

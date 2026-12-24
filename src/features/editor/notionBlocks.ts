@@ -44,13 +44,16 @@ function unescapeHtml(html: string): string {
 }
 
 /**
- * Converts plain inline Markdown (**bold**, *italic*, ==highlight==)
+ * Converts plain inline Markdown (**bold**, *italic*, ==highlight==, ~~strike~~, `code`, <u>underline</u>)
  * into safe inline HTML for contentEditable rendering.
  */
 export function inlineMarkdownToHtml(text: string): string {
   const escaped = escapeHtml(text);
   return escaped
+    .replace(/&lt;u&gt;([\s\S]*?)&lt;\/u&gt;/gi, '<u>$1</u>')
+    .replace(/`([^`\n]+)`/g, '<code class="inline-code">$1</code>')
     .replace(/==([^=\n]+)==/g, '<mark class="mark-highlight">$1</mark>')
+    .replace(/~~([^~\n]+)~~/g, '<s>$1</s>')
     .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
     .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
 }
@@ -61,7 +64,7 @@ export function inlineMarkdownToHtml(text: string): string {
 export function sanitizeInlineHtml(raw: string): string {
   if (!raw) return '';
   if (typeof DOMParser === 'undefined') {
-    return raw.replace(/<(?!\/?(strong|b|em|i|mark|br)\b)[^>]*>/gi, '');
+    return raw.replace(/<(?!\/?(strong|b|em|i|u|s|strike|del|code|mark|br)\b)[^>]*>/gi, '');
   }
   const parser = new DOMParser();
   const doc = parser.parseFromString(`<div>${raw}</div>`, 'text/html');
@@ -85,6 +88,15 @@ export function sanitizeInlineHtml(raw: string): string {
     if (tag === 'em' || tag === 'i') {
       return inner ? `<em>${inner}</em>` : '';
     }
+    if (tag === 'u') {
+      return inner ? `<u>${inner}</u>` : '';
+    }
+    if (tag === 's' || tag === 'strike' || tag === 'del') {
+      return inner ? `<s>${inner}</s>` : '';
+    }
+    if (tag === 'code') {
+      return inner ? `<code class="inline-code">${inner}</code>` : '';
+    }
     if (tag === 'mark') {
       return inner ? `<mark class="mark-highlight">${inner}</mark>` : '';
     }
@@ -98,12 +110,14 @@ export function sanitizeInlineHtml(raw: string): string {
 }
 
 /**
- * Converts safe inline HTML back into portable Markdown (**bold**, *italic*, ==highlight==).
+ * Converts safe inline HTML back into portable Markdown.
  */
 export function inlineHtmlToMarkdown(raw: string): string {
   const clean = sanitizeInlineHtml(raw);
   const converted = clean
+    .replace(/<code[^>]*>([\s\S]*?)<\/code>/gi, '`$1`')
     .replace(/<mark[^>]*>([\s\S]*?)<\/mark>/gi, '==$1==')
+    .replace(/<(?:s|strike|del)>([\s\S]*?)<\/(?:s|strike|del)>/gi, '~~$1~~')
     .replace(/<(?:strong|b)>([\s\S]*?)<\/(?:strong|b)>/gi, '**$1**')
     .replace(/<(?:em|i)>([\s\S]*?)<\/(?:em|i)>/gi, '*$1*');
   return unescapeHtml(converted);

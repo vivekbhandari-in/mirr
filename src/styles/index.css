@@ -56,6 +56,12 @@
     outline-offset: 2px;
   }
 
+  /* Classy soft-blue journal text selection & crisp blue caret */
+  ::selection {
+    background-color: var(--selection-bg);
+    color: inherit;
+  }
+
   dialog::backdrop {
     background-color: var(--scrim);
   }
@@ -326,36 +332,95 @@
   background-size: 16px 16px;
 }
 
-/* Frosted floating bottom pill (+ | blue squiggle) */
+/* Liquid-glass floating bottom pill (specular rim + deep blur + soft outer ring) */
 .glass-pill {
   background-color: var(--glass-bg);
   border: 1px solid var(--glass-border);
-  box-shadow: var(--shadow-nav);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  box-shadow: var(--glass-rim), var(--glass-shadow);
+  backdrop-filter: blur(24px) saturate(185%);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+}
+
+/* Liquid-glass popover menu rising cleanly above the keyboard bar */
+.glass-popover {
+  background-color: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-rim), var(--glass-shadow);
+  backdrop-filter: blur(26px) saturate(185%);
+  -webkit-backdrop-filter: blur(26px) saturate(185%);
+  transform-origin: center bottom;
+  animation: mirr-glass-pop 200ms var(--ease-out) both;
+}
+
+@keyframes mirr-glass-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Smooth morph transition when switching Idle ↔ Text-Selected toolbar */
+.toolbar-morph {
+  animation: mirr-toolbar-morph 210ms var(--ease-out) both;
+}
+
+@keyframes mirr-toolbar-morph {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Inline code pill inside NotionEditor & RichPreview */
+.inline-code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  background-color: var(--card-subtle);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 1px 5px;
+  color: var(--ink);
+}
+
+/* Crisp blue journal caret matching screenshots */
+.notion-editable {
+  caret-color: var(--pen-blue);
 }
 
 /* Crisp white paper sheet rising over soft stone tray */
 .journal-sheet-surface {
   background-color: var(--card);
   box-shadow: var(--shadow-sheet);
-  border: 1px solid rgba(31, 33, 32, 0.04);
+  border: 1px solid var(--glass-border);
+  border-bottom: 0;
 }
 
-/* Subtle top-right sage bookmark button */
+/* Subtle top-right sage bookmark/calendar button with specular rim */
 .sage-circle-btn {
-  background-color: var(--card);
+  background-color: var(--glass-bg);
   color: var(--sage);
   border: 1px solid var(--glass-border);
-  box-shadow: var(--shadow-soft);
+  box-shadow: var(--glass-rim), var(--shadow-soft);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
 }
 
-/* Soft circular/pill header controls matching reference */
+/* Soft circular/pill header controls with glass specular rim & crisp outline */
 .header-pill-btn {
-  background-color: var(--card);
+  background-color: var(--glass-bg);
   color: var(--ink);
   border: 1px solid var(--glass-border);
-  box-shadow: var(--shadow-soft);
+  box-shadow: var(--glass-rim), var(--shadow-soft);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
 }
 
 /* Tag chip dot */
@@ -576,10 +641,17 @@ details[open] .accordion-icon {
   .page-turn-prev,
   .pin-shake,
   .heading-popover,
+  .glass-popover,
+  .toolbar-morph,
   .rich-check-box[data-checked='true'],
   .editor-mode-enter {
     animation: mirr-fade-only 200ms ease both !important;
     transform: none !important;
+  }
+
+  .mark-highlight {
+    animation: none !important;
+    background-size: 100% 92% !important;
   }
 
   .mirror-reflection {

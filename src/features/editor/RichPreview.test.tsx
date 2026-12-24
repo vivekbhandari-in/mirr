@@ -10,7 +10,9 @@ describe('RichPreview', () => {
 
     render(
       <RichPreview
-        content={'# Title\n## Sub\n### Section\n#### Label\n**Bold**, *italic*, and ==highlight==\n- [ ] Call mom'}
+        content={
+          '# Title\n## Sub\n### Section\n#### Label\n**Bold**, *italic*, ==highlight==, <u>under</u>, ~~strike~~, and `code`\n- [ ] Call mom'
+        }
         onToggleCheckbox={onToggle}
         onEditSketch={vi.fn()}
         onSwitchToWrite={vi.fn()}
@@ -24,6 +26,9 @@ describe('RichPreview', () => {
     expect(screen.getByText('Bold').tagName).toBe('STRONG');
     expect(screen.getByText('italic').tagName).toBe('EM');
     expect(screen.getByText('highlight').tagName).toBe('MARK');
+    expect(screen.getByText('under').tagName).toBe('U');
+    expect(screen.getByText('strike').tagName).toBe('S');
+    expect(screen.getByText('code').tagName).toBe('CODE');
 
     await user.click(screen.getByRole('checkbox', { name: 'Call mom' }));
     expect(onToggle).toHaveBeenCalledWith(5);
