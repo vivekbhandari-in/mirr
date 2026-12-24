@@ -332,13 +332,14 @@
   background-size: 16px 16px;
 }
 
-/* Liquid-glass floating bottom pill (specular rim + deep blur + soft outer ring) */
+/* Liquid-glass floating bottom pill — optimized single GPU layer for 60fps mobile */
 .glass-pill {
   background-color: var(--glass-bg);
   border: 1px solid var(--glass-border);
   box-shadow: var(--glass-rim), var(--glass-shadow);
-  backdrop-filter: blur(24px) saturate(185%);
-  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  contain: layout style;
 }
 
 /* Liquid-glass popover menu rising cleanly above the keyboard bar */
@@ -346,10 +347,11 @@
   background-color: var(--glass-bg);
   border: 1px solid var(--glass-border);
   box-shadow: var(--glass-rim), var(--glass-shadow);
-  backdrop-filter: blur(26px) saturate(185%);
-  -webkit-backdrop-filter: blur(26px) saturate(185%);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
   transform-origin: center bottom;
-  animation: mirr-glass-pop 200ms var(--ease-out) both;
+  contain: layout style;
+  animation: mirr-glass-pop 190ms var(--ease-out) both;
 }
 
 @keyframes mirr-glass-pop {
@@ -403,24 +405,20 @@
   border-bottom: 0;
 }
 
-/* Subtle top-right sage bookmark/calendar button with specular rim */
+/* Subtle top-right sage bookmark/calendar button with crisp specular rim (no blur cost) */
 .sage-circle-btn {
   background-color: var(--glass-bg);
   color: var(--sage);
   border: 1px solid var(--glass-border);
   box-shadow: var(--glass-rim), var(--shadow-soft);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
 }
 
-/* Soft circular/pill header controls with glass specular rim & crisp outline */
+/* Soft circular/pill header controls with crisp specular rim (no blur cost) */
 .header-pill-btn {
   background-color: var(--glass-bg);
   color: var(--ink);
   border: 1px solid var(--glass-border);
   box-shadow: var(--glass-rim), var(--shadow-soft);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
 }
 
 /* Tag chip dot */

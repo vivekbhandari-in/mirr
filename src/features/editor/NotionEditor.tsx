@@ -1,6 +1,7 @@
 import { Check, GripVertical, Trash2 } from 'lucide-react';
 import {
   forwardRef,
+  memo,
   useCallback,
   useEffect,
   useImperativeHandle,
@@ -31,6 +32,7 @@ export interface NotionEditorHandle {
   setBlockType: (type: BlockType) => void;
   insertDivider: () => void;
   inlineFormat: (cmd: InlineFormatCmd) => void;
+  flushPending: () => void;
   blur: () => void;
 }
 
@@ -114,6 +116,8 @@ interface EditableBlockProps {
   registerRowEl: (id: string, el: HTMLDivElement | null) => void;
   onFocus: (id: string) => void;
   onInput: (id: string, el: HTMLDivElement) => void;
+  onCompositionStart: () => void;
+  onCompositionEnd: (id: string, el: HTMLDivElement) => void;
   onKeyDown: (id: string, event: React.KeyboardEvent<HTMLDivElement>) => void;
   onPaste: (id: string, event: React.ClipboardEvent<HTMLDivElement>) => void;
   onToggleTodo: (id: string) => void;
@@ -121,7 +125,7 @@ interface EditableBlockProps {
   onDragHandlePointerDown: (id: string, event: React.PointerEvent<HTMLButtonElement>) => void;
 }
 
-function EditableBlock({
+const EditableBlock = memo(function EditableBlock({
   block,
   isOnlyBlock,
   isActive,
@@ -134,6 +138,8 @@ function EditableBlock({
   registerRowEl,
   onFocus,
   onInput,
+  onCompositionStart,
+  onCompositionEnd,
   onKeyDown,
   onPaste,
   onToggleTodo,
@@ -232,6 +238,11 @@ function EditableBlock({
       aria-label={block.type === 'p' ? 'Journal text' : `${block.type} block`}
       data-placeholder={showPlaceholder ? placeholderText : ''}
       onFocus={() => onFocus(block.id)}
+      onCompositionStart={onCompositionStart}
+      onCompositionEnd={(event) => {
+        lastHtmlRef.current = event.currentTarget.innerHTML;
+        onCompositionEnd(block.id, event.currentTarget);
+      }}
       onInput={(event) => {
         lastHtmlRef.current = event.currentTarget.innerHTML;
         onInput(block.id, event.currentTarget);
@@ -313,6 +324,10 @@ function EditableBlock({
       )}
     </div>
   );
+});
+
+function isHtmlEmpty(html: string): boolean {
+  return html.replace(/<br\s*\/?>/gi, '').trim().length === 0;
 }
 
 function focusElAtEnd(el: HTMLDivElement | null | undefined) {
@@ -379,7 +394,7 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
     );
     const [activeId, setActiveId] = useState<string | null>(null);
     const [hasSelection, setHasSelection] = useState(false);
-    const [undoStack, setUndoStack] = useState<EditorBlock[][]>([]);
+    const [canUndo, setCanUndo] = useState(false);
 
     const [dragState, setDragState] = useState<{
       id: string;
@@ -394,6 +409,14 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
     const pendingFocusIdRef = useRef<string | null>(null);
     const blocksRef = useRef<EditorBlock[]>(blocks);
     const sessionKeyRef = useRef(sessionKey);
+    const undoStackRef = useRef<EditorBlock[][]>([]);
+    const lastTypingUndoAtRef = useRef<number>(0);
+    const isComposingRef = useRef(false);
+    const emitTimerRef = useRef<number | null>(null);
+    const emitDirtyRef = useRef(false);
+    const onChangeMarkdownRef = useRef(onChangeMarkdown);
+    const onSelectionStateChangeRef = useRef(onSelectionStateChange);
+    const lastEmittedSelectionRef = useRef<EditorSelectionState | null>(null);
     const dragRef = useRef<{
       id: string;
       startY: number;
@@ -402,42 +425,103 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
     } | null>(null);
 
     blocksRef.current = blocks;
+    onChangeMarkdownRef.current = onChangeMarkdown;
+    onSelectionStateChangeRef.current = onSelectionStateChange;
 
-    // Emit live selection + block state to the floating liquid-glass bar
+    const emitMarkdownNow = useCallback(() => {
+      if (emitTimerRef.current !== null) {
+        window.clearTimeout(emitTimerRef.current);
+        emitTimerRef.current = null;
+      }
+      if (!emitDirtyRef.current) return;
+      emitDirtyRef.current = false;
+      onChangeMarkdownRef.current(blocksToMarkdown(blocksRef.current));
+    }, []);
+
+    const scheduleMarkdownEmit = useCallback(() => {
+      emitDirtyRef.current = true;
+      if (emitTimerRef.current !== null) {
+        window.clearTimeout(emitTimerRef.current);
+      }
+      emitTimerRef.current = window.setTimeout(() => {
+        emitTimerRef.current = null;
+        if (!emitDirtyRef.current) return;
+        emitDirtyRef.current = false;
+        onChangeMarkdownRef.current(blocksToMarkdown(blocksRef.current));
+      }, 120);
+    }, []);
+
     useEffect(() => {
-      const activeBlock = blocks.find((b) => b.id === activeId);
-      onSelectionStateChange?.({
+      return () => {
+        if (emitTimerRef.current !== null) {
+          window.clearTimeout(emitTimerRef.current);
+          emitTimerRef.current = null;
+        }
+      };
+    }, []);
+
+    // Emit live selection + block state ONLY when values actually change
+    useEffect(() => {
+      const activeBlock = blocksRef.current.find((b) => b.id === activeId);
+      const nextState: EditorSelectionState = {
         hasSelection,
         activeBlockType: activeBlock?.type ?? 'p',
-        canUndo: undoStack.length > 0,
-      });
-    }, [hasSelection, activeId, blocks, undoStack.length, onSelectionStateChange]);
+        canUndo,
+      };
+      const prev = lastEmittedSelectionRef.current;
+      if (
+        prev &&
+        prev.hasSelection === nextState.hasSelection &&
+        prev.activeBlockType === nextState.activeBlockType &&
+        prev.canUndo === nextState.canUndo
+      ) {
+        return;
+      }
+      lastEmittedSelectionRef.current = nextState;
+      onSelectionStateChangeRef.current?.(nextState);
+    }, [hasSelection, activeId, blocks, canUndo]);
 
-    // Track real-time text selection inside this editor (mobile + desktop)
+    // Track real-time text selection inside this editor (rAF-throttled)
     useEffect(() => {
-      const handleSelectionChange = () => {
+      let rafId: number | null = null;
+      const checkSelection = () => {
+        rafId = null;
         const container = containerRef.current;
         const sel = window.getSelection();
         if (!container || !sel || sel.rangeCount === 0 || sel.isCollapsed) {
-          setHasSelection(false);
+          setHasSelection((prev) => (prev ? false : prev));
           return;
         }
         const anchor = sel.anchorNode;
         const inside = Boolean(anchor && container.contains(anchor));
-        const text = sel.toString().trim();
-        setHasSelection(inside && text.length > 0);
+        const next = inside && sel.toString().trim().length > 0;
+        setHasSelection((prev) => (prev === next ? prev : next));
       };
-      document.addEventListener('selectionchange', handleSelectionChange);
-      return () => document.removeEventListener('selectionchange', handleSelectionChange);
+      const scheduleCheck = () => {
+        if (rafId !== null) return;
+        rafId = window.requestAnimationFrame(checkSelection);
+      };
+      document.addEventListener('selectionchange', scheduleCheck);
+      return () => {
+        if (rafId !== null) window.cancelAnimationFrame(rafId);
+        document.removeEventListener('selectionchange', scheduleCheck);
+      };
     }, []);
 
     useEffect(() => {
       if (sessionKeyRef.current !== sessionKey) {
         sessionKeyRef.current = sessionKey;
+        if (emitTimerRef.current !== null) {
+          window.clearTimeout(emitTimerRef.current);
+          emitTimerRef.current = null;
+        }
+        emitDirtyRef.current = false;
         const next = markdownToBlocks(initialMarkdown);
         blocksRef.current = next;
+        undoStackRef.current = [];
+        lastTypingUndoAtRef.current = 0;
+        setCanUndo(false);
         setBlocks(next);
-        setUndoStack([]);
         setActiveId(next[0]?.id ?? null);
         setHasSelection(false);
       }
@@ -462,34 +546,57 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
       else rowElsRef.current.delete(id);
     }, []);
 
-    const pushUndoSnapshot = useCallback((snapshot: EditorBlock[]) => {
+    const pushUndoSnapshot = useCallback((snapshot: EditorBlock[], coalesce = false) => {
+      const now = Date.now();
+      if (coalesce && now - lastTypingUndoAtRef.current < 650 && undoStackRef.current.length > 0) {
+        return;
+      }
+      lastTypingUndoAtRef.current = coalesce ? now : 0;
       const cloned = snapshot.map((b) => ({ ...b }));
-      setUndoStack((prev) => [...prev.slice(-29), cloned]);
+      const nextStack = undoStackRef.current.slice(-24);
+      nextStack.push(cloned);
+      undoStackRef.current = nextStack;
+      setCanUndo((prev) => (prev ? prev : true));
     }, []);
 
     const commitBlocks = useCallback(
       (next: EditorBlock[], recordUndo = true) => {
         if (recordUndo) {
-          pushUndoSnapshot(blocksRef.current);
+          pushUndoSnapshot(blocksRef.current, false);
         }
+        if (emitTimerRef.current !== null) {
+          window.clearTimeout(emitTimerRef.current);
+          emitTimerRef.current = null;
+        }
+        emitDirtyRef.current = false;
         const safe = next.length > 0 ? next : [createEmptyBlock('p')];
         blocksRef.current = safe;
         setBlocks(safe);
-        onChangeMarkdown(blocksToMarkdown(safe));
+        onChangeMarkdownRef.current(blocksToMarkdown(safe));
       },
-      [onChangeMarkdown, pushUndoSnapshot],
+      [pushUndoSnapshot],
     );
 
     const handleUndo = useCallback(() => {
-      setUndoStack((prev) => {
-        if (prev.length === 0) return prev;
-        const previous = prev[prev.length - 1]!;
-        blocksRef.current = previous;
-        setBlocks(previous);
-        onChangeMarkdown(blocksToMarkdown(previous));
-        return prev.slice(0, -1);
-      });
-    }, [onChangeMarkdown]);
+      const stack = undoStackRef.current;
+      if (stack.length === 0) return;
+      const previous = stack[stack.length - 1]!;
+      undoStackRef.current = stack.slice(0, -1);
+      lastTypingUndoAtRef.current = 0;
+      setCanUndo(undoStackRef.current.length > 0);
+      if (emitTimerRef.current !== null) {
+        window.clearTimeout(emitTimerRef.current);
+        emitTimerRef.current = null;
+      }
+      emitDirtyRef.current = false;
+      blocksRef.current = previous;
+      setBlocks(previous);
+      onChangeMarkdownRef.current(blocksToMarkdown(previous));
+    }, []);
+
+    const handleBlockFocus = useCallback((id: string) => {
+      setActiveId((prev) => (prev === id ? prev : id));
+    }, []);
 
     // Hold-and-slide drag reorder listeners
     useEffect(() => {
@@ -573,7 +680,8 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
     );
 
     const handleBlockInput = useCallback(
-      (id: string, el: HTMLDivElement) => {
+      (id: string, el: HTMLDivElement, fromCompositionEnd = false) => {
+        if (isComposingRef.current && !fromCompositionEnd) return;
         const current = blocksRef.current;
         const idx = current.findIndex((b) => b.id === id);
         if (idx === -1) return;
@@ -608,15 +716,34 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
           }
         }
 
+        const wasEmpty = isHtmlEmpty(block.html);
         const cleanHtml = sanitizeInlineHtml(el.innerHTML);
-        pushUndoSnapshot(current);
+        const nowEmpty = isHtmlEmpty(cleanHtml);
+        pushUndoSnapshot(current, true);
         const next = [...current];
         next[idx] = { ...block, html: cleanHtml };
         blocksRef.current = next;
-        setBlocks(next);
-        onChangeMarkdown(blocksToMarkdown(next));
+
+        // Avoid re-rendering React on every keystroke while typing inside a block.
+        // Only trigger setBlocks when placeholder visibility flips (empty <-> non-empty).
+        if (wasEmpty !== nowEmpty) {
+          setBlocks(next);
+        }
+        scheduleMarkdownEmit();
       },
-      [commitBlocks, onChangeMarkdown, pushUndoSnapshot],
+      [commitBlocks, pushUndoSnapshot, scheduleMarkdownEmit],
+    );
+
+    const handleCompositionStart = useCallback(() => {
+      isComposingRef.current = true;
+    }, []);
+
+    const handleCompositionEnd = useCallback(
+      (id: string, el: HTMLDivElement) => {
+        isComposingRef.current = false;
+        handleBlockInput(id, el, true);
+      },
+      [handleBlockInput],
     );
 
     const handlePaste = useCallback(
@@ -803,13 +930,14 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
     );
 
     const blurEditor = useCallback(() => {
+      emitMarkdownNow();
       const active = document.activeElement as HTMLElement | null;
       if (active && containerRef.current?.contains(active)) {
         active.blur();
       }
       window.getSelection()?.removeAllRanges();
       setHasSelection(false);
-    }, []);
+    }, [emitMarkdownNow]);
 
     useImperativeHandle(
       ref,
@@ -818,9 +946,17 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
         setBlockType: toggleBlockType,
         insertDivider: insertDividerBlock,
         inlineFormat: applyInlineCommand,
+        flushPending: emitMarkdownNow,
         blur: blurEditor,
       }),
-      [handleUndo, toggleBlockType, insertDividerBlock, applyInlineCommand, blurEditor],
+      [
+        handleUndo,
+        toggleBlockType,
+        insertDividerBlock,
+        applyInlineCommand,
+        emitMarkdownNow,
+        blurEditor,
+      ],
     );
 
     const handleToggleTodo = useCallback(
@@ -882,8 +1018,10 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
               fallbackPlaceholder={placeholder}
               registerEl={registerEl}
               registerRowEl={registerRowEl}
-              onFocus={setActiveId}
+              onFocus={handleBlockFocus}
               onInput={handleBlockInput}
+              onCompositionStart={handleCompositionStart}
+              onCompositionEnd={handleCompositionEnd}
               onKeyDown={handleBlockKeyDown}
               onPaste={handlePaste}
               onToggleTodo={handleToggleTodo}

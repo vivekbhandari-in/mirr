@@ -11,12 +11,14 @@ interface UseAutosaveOptions {
   active: boolean;
   initialContent: string;
   initialPromptId?: string;
+  syncContentState?: boolean;
   saveFn: (input: SaveEntryInput) => Promise<JournalEntry | null>;
   onSaved?: (entry: JournalEntry | null, date: string) => void;
 }
 
 export interface UseAutosaveResult {
   content: string;
+  hasContent: boolean;
   promptId: string | undefined;
   status: SaveStatus;
   statusText: string;
@@ -31,10 +33,12 @@ export function useAutosave({
   active,
   initialContent,
   initialPromptId,
+  syncContentState = true,
   saveFn,
   onSaved,
 }: UseAutosaveOptions): UseAutosaveResult {
   const [content, setContentState] = useState(initialContent);
+  const [hasContent, setHasContent] = useState(() => initialContent.trim().length > 0);
   const [promptId, setPromptIdState] = useState<string | undefined>(initialPromptId);
   const [status, setStatus] = useState<SaveStatus>('idle');
 
@@ -87,7 +91,7 @@ export function useAutosave({
 
     const requestSeq = ++seqRef.current;
     if (mountedRef.current) {
-      setStatus('saving');
+      setStatus((prev) => (prev === 'saving' ? prev : 'saving'));
     }
 
     try {
@@ -101,7 +105,8 @@ export function useAutosave({
       if (requestSeq === seqRef.current) {
         dirtyRef.current = false;
         if (mountedRef.current) {
-          setStatus(hadContent ? 'saved' : 'idle');
+          const nextStatus: SaveStatus = hadContent ? 'saved' : 'idle';
+          setStatus((prev) => (prev === nextStatus ? prev : nextStatus));
         }
       }
       onSavedRef.current?.(saved, currentDate);
@@ -127,11 +132,15 @@ export function useAutosave({
       contentRef.current = value;
       dirtyRef.current = true;
       seqRef.current += 1;
-      setContentState(value);
-      setStatus('saving');
+      const nonEmpty = value.trim().length > 0;
+      setHasContent((prev) => (prev === nonEmpty ? prev : nonEmpty));
+      if (syncContentState) {
+        setContentState(value);
+      }
+      setStatus((prev) => (prev === 'saving' ? prev : 'saving'));
       scheduleSave();
     },
-    [scheduleSave],
+    [scheduleSave, syncContentState],
   );
 
   const setPromptId = useCallback(
@@ -141,7 +150,7 @@ export function useAutosave({
       if (contentRef.current.trim().length > 0) {
         dirtyRef.current = true;
         seqRef.current += 1;
-        setStatus('saving');
+        setStatus((prev) => (prev === 'saving' ? prev : 'saving'));
         scheduleSave();
       }
     },
@@ -156,6 +165,7 @@ export function useAutosave({
       contentRef.current = nextContent;
       promptIdRef.current = nextPromptId;
       setContentState(nextContent);
+      setHasContent(nextContent.trim().length > 0);
       setPromptIdState(nextPromptId);
       setStatus(nextContent.trim().length > 0 ? 'saved' : 'idle');
     },
@@ -195,6 +205,7 @@ export function useAutosave({
 
   return {
     content,
+    hasContent,
     promptId,
     status,
     statusText,

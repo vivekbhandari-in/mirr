@@ -6,7 +6,7 @@ import {
   Lock,
   Trash2,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Sheet } from '../../components/Sheet';
 import { TagBar } from '../../components/TagBar';
@@ -86,6 +86,7 @@ export function EditorSheet({
   const editorRef = useRef<NotionEditorHandle | null>(null);
   const activeSessionRef = useRef<string | null>(null);
   const closingRef = useRef(false);
+  const lastSavedRef = useRef<JournalEntry | null | undefined>(undefined);
   const sealedUntilRef = useRef<string | null>(initialEntry?.sealedUntil ?? null);
   const sketchRef = useRef<string | null>(initialEntry?.sketchDataUrl ?? null);
   const annotationRef = useRef<string | null>(initialEntry?.annotationDataUrl ?? null);
@@ -107,22 +108,23 @@ export function EditorSheet({
     active: open,
     initialContent: initialEntry?.content ?? '',
     initialPromptId: initialEntry?.promptId,
+    syncContentState: false,
+    // Omit sketchDataUrl/annotationDataUrl on text-only autosaves so large PNG
+    // Base64 strings aren't rewritten to IndexedDB every 400ms while typing.
+    // entriesService.saveEntry preserves existing image fields when omitted.
     saveFn: (input) =>
       saveEntry({
         ...input,
         tags: tagsRef.current,
         sealedUntil: sealedUntilRef.current,
-        sketchDataUrl: sketchRef.current,
         sketchPosition: sketchPositionRef.current,
-        annotationDataUrl: annotationRef.current,
       }),
-    onSaved: (saved, savedDate) => {
-      setHasExistingEntry(Boolean(saved));
-      onEntrySaved(saved, savedDate);
+    onSaved: (saved) => {
+      lastSavedRef.current = saved;
+      const exists = Boolean(saved);
+      setHasExistingEntry((prev) => (prev === exists ? prev : exists));
     },
   });
-
-  contentRef.current = autosave.content;
 
   useEffect(() => {
     if (!open || !date) {
@@ -136,6 +138,7 @@ export function EditorSheet({
 
     activeSessionRef.current = `${date}`;
     closingRef.current = false;
+    lastSavedRef.current = undefined;
     setDrawOpen(initialMode === 'draw');
     setAnnotateOpen(false);
     setPromptsOpen(false);
@@ -169,6 +172,7 @@ export function EditorSheet({
     if (closingRef.current) return;
     closingRef.current = true;
     setAnnotateOpen(false);
+    editorRef.current?.flushPending();
     editorRef.current?.blur();
     const result = await autosave.flush();
     onClose({
@@ -179,9 +183,13 @@ export function EditorSheet({
   };
 
   const handleTurnToDate = async (targetDate: string, direction: 'prev' | 'next') => {
-    if (!onNavigateDate || closingRef.current) return;
+    if (!onNavigateDate || closingRef.current || !date) return;
     setAnnotateOpen(false);
+    editorRef.current?.flushPending();
     await autosave.flush();
+    if (lastSavedRef.current !== undefined) {
+      onEntrySaved(lastSavedRef.current, date);
+    }
     setTurnDirection(direction);
     onNavigateDate(targetDate);
   };
@@ -307,6 +315,7 @@ export function EditorSheet({
       }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
         event.preventDefault();
+        editorRef.current?.flushPending();
         void autosave.flush();
         return;
       }
@@ -345,9 +354,39 @@ export function EditorSheet({
 
   const activePrompt = getPromptById(autosave.promptId);
   const hasAnyContent =
-    autosave.content.trim().length > 0 ||
-    Boolean(sketchDataUrl) ||
-    Boolean(annotationDataUrl);
+    autosave.hasContent || Boolean(sketchDataUrl) || Boolean(annotationDataUrl);
+
+  const handleEditorMarkdownChange = useCallback(
+    (nextMd: string) => {
+      contentRef.current = nextMd;
+      autosave.setContent(nextMd);
+    },
+    [autosave.setContent], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
+  const handleBarUndo = useCallback(() => editorRef.current?.undo(), []);
+  const handleBarToggleDraw = useCallback(() => {
+    setAnnotateOpen(false);
+    setDrawOpen((prev) => !prev);
+  }, []);
+  const handleBarToggleAnnotate = useCallback(() => {
+    setDrawOpen(false);
+    setAnnotateOpen((prev) => !prev);
+  }, []);
+  const handleBarTogglePrompts = useCallback(() => setPromptsOpen((prev) => !prev), []);
+  const handleBarToggleSeal = useCallback(() => setSealPickerOpen((prev) => !prev), []);
+  const handleBarBlockType = useCallback(
+    (type: 'p' | 'h1' | 'h2' | 'h3' | 'h4' | 'todo' | 'bullet' | 'quote' | 'divider') =>
+      editorRef.current?.setBlockType(type),
+    [],
+  );
+  const handleBarInsertDivider = useCallback(() => editorRef.current?.insertDivider(), []);
+  const handleBarInlineFormat = useCallback(
+    (cmd: 'bold' | 'italic' | 'underline' | 'strike' | 'code' | 'highlight') =>
+      editorRef.current?.inlineFormat(cmd),
+    [],
+  );
+  const handleBarDismissKeyboard = useCallback(() => editorRef.current?.blur(), []);
   const canDelete = hasExistingEntry || hasAnyContent;
   const displayDate = date ? formatDisplayDate(date) : '';
   const todayKey = getTodayKey();
@@ -661,12 +700,9 @@ export function EditorSheet({
                   ref={editorRef}
                   key={`notion-${sessionId}-${date ?? ''}`}
                   sessionKey={`notion-${sessionId}-${date ?? ''}`}
-                  initialMarkdown={autosave.content}
+                  initialMarkdown={contentRef.current}
                   placeholder={placeholderText}
-                  onChangeMarkdown={(nextMd) => {
-                    contentRef.current = nextMd;
-                    autosave.setContent(nextMd);
-                  }}
+                  onChangeMarkdown={handleEditorMarkdownChange}
                   onSelectionStateChange={setSelectionState}
                 />
                 <AnnotationOverlay
@@ -702,21 +738,15 @@ export function EditorSheet({
         canUndo={selectionState.canUndo}
         drawOpen={drawOpen}
         annotateOpen={annotateOpen}
-        onUndo={() => editorRef.current?.undo()}
-        onToggleDraw={() => {
-          setAnnotateOpen(false);
-          setDrawOpen((prev) => !prev);
-        }}
-        onToggleAnnotate={() => {
-          setDrawOpen(false);
-          setAnnotateOpen((prev) => !prev);
-        }}
-        onTogglePrompts={() => setPromptsOpen((prev) => !prev)}
-        onToggleSeal={() => setSealPickerOpen((prev) => !prev)}
-        onBlockType={(type) => editorRef.current?.setBlockType(type)}
-        onInsertDivider={() => editorRef.current?.insertDivider()}
-        onInlineFormat={(cmd) => editorRef.current?.inlineFormat(cmd)}
-        onDismissKeyboard={() => editorRef.current?.blur()}
+        onUndo={handleBarUndo}
+        onToggleDraw={handleBarToggleDraw}
+        onToggleAnnotate={handleBarToggleAnnotate}
+        onTogglePrompts={handleBarTogglePrompts}
+        onToggleSeal={handleBarToggleSeal}
+        onBlockType={handleBarBlockType}
+        onInsertDivider={handleBarInsertDivider}
+        onInlineFormat={handleBarInlineFormat}
+        onDismissKeyboard={handleBarDismissKeyboard}
       />
 
       <ConfirmDialog

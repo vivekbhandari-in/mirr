@@ -41,8 +41,6 @@ export function DateStrip({
               boxShadow: isHighlighted
                 ? 'var(--glass-rim), var(--shadow-soft)'
                 : 'none',
-              backdropFilter: isHighlighted ? 'blur(12px)' : undefined,
-              WebkitBackdropFilter: isHighlighted ? 'blur(12px)' : undefined,
               opacity: day.isFuture ? 0.36 : 1,
               lineHeight: 1.2,
             }}

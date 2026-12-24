@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { Plus } from 'lucide-react';
 
 interface FloatingActionPillProps {
@@ -10,7 +11,7 @@ interface FloatingActionPillProps {
  * Signature frosted floating bottom pill (+ | blue squiggle)
  * matching the reference journal UI.
  */
-export function FloatingActionPill({
+export const FloatingActionPill = memo(function FloatingActionPill({
   onWrite,
   onDraw,
   hidden = false,
@@ -66,4 +67,4 @@ export function FloatingActionPill({
       </button>
     </div>
   );
-}
+});

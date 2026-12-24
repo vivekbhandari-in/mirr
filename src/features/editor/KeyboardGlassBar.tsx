@@ -15,7 +15,7 @@ import {
   Underline,
   Undo2,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import type { BlockType } from './notionBlocks';
 
 interface KeyboardGlassBarProps {
@@ -52,7 +52,7 @@ const STYLE_OPTIONS: readonly { type: BlockType; label: string; weight: number }
  * - Idle state:           ( Aa  ↶ | +  ~blue | ⌨ )
  * - Text-selected state:  ( Aa  B  I  U  S  ~  </>  Highlighter | ⌨ )
  */
-export function KeyboardGlassBar({
+export const KeyboardGlassBar = memo(function KeyboardGlassBar({
   visible,
   keyboardOffset,
   hasSelection,
@@ -107,8 +107,8 @@ export function KeyboardGlassBar({
           keyboardOffset > 0
             ? `${bottomBase}px`
             : `calc(${bottomBase}px + env(safe-area-inset-bottom, 0px))`,
-        transform: `translate(-50%, -${keyboardOffset}px)`,
-        transition: 'transform 160ms var(--ease-out)',
+        transform: `translate3d(-50%, -${keyboardOffset}px, 0)`,
+        willChange: keyboardOffset > 0 ? 'transform' : undefined,
       }}
       className="fixed left-1/2 z-50 flex w-[min(430px,calc(100%-24px))] flex-col items-center gap-2"
     >
@@ -532,4 +532,4 @@ export function KeyboardGlassBar({
       </div>
     </div>
   );
-}
+});

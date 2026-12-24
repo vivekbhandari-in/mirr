@@ -41,16 +41,19 @@ export function SketchPad({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const drawingRef = useRef(false);
+  const strokeUsedEraserRef = useRef(false);
   const lastPointRef = useRef<{ x: number; y: number } | null>(null);
   const snapshotRef = useRef<string | null>(initialDataUrl ?? null);
   const logicalSizeRef = useRef<{ width: number; height: number }>({ width: 0, height: 0 });
   const hasInkRef = useRef(Boolean(initialDataUrl));
+  const undoStackRef = useRef<string[]>([]);
+  const redoStackRef = useRef<string[]>([]);
 
   const [tool, setTool] = useState<ToolMode>('pen');
   const [ink, setInk] = useState<InkOption>(INK_OPTIONS[0]!);
   const [brushSize, setBrushSize] = useState<number>(BRUSH_SIZES[0].size);
-  const [undoStack, setUndoStack] = useState<string[]>([]);
-  const [redoStack, setRedoStack] = useState<string[]>([]);
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
   const [hasInk, setHasInk] = useState(Boolean(initialDataUrl));
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
@@ -82,23 +85,25 @@ export function SketchPad({
     img.src = dataUrl;
   }, []);
 
-  const exportDataUrl = useCallback((): string | null => {
+  const exportDataUrl = useCallback((checkBlank: boolean): string | null => {
     const canvas = canvasRef.current;
     if (!canvas || canvas.width === 0 || canvas.height === 0) return null;
     try {
-      // Detect completely erased/transparent canvas so blank PNGs aren't saved as doodles.
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-        let hasVisible = false;
-        // Sample every 16th pixel alpha channel for speed
-        for (let i = 3; i < data.length; i += 64) {
-          if ((data[i] ?? 0) > 8) {
-            hasVisible = true;
-            break;
+      // Only run GPU->CPU getImageData readback after eraser strokes so pen
+      // strokes stay snappy on mobile devices.
+      if (checkBlank) {
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+          let hasVisible = false;
+          for (let i = 3; i < data.length; i += 64) {
+            if ((data[i] ?? 0) > 8) {
+              hasVisible = true;
+              break;
+            }
           }
+          if (!hasVisible) return null;
         }
-        if (!hasVisible) return null;
       }
       return canvas.toDataURL('image/png');
     } catch {
@@ -169,8 +174,10 @@ export function SketchPad({
     const nonEmpty = Boolean(initialDataUrl);
     hasInkRef.current = nonEmpty;
     setHasInk(nonEmpty);
-    setUndoStack([]);
-    setRedoStack([]);
+    undoStackRef.current = [];
+    redoStackRef.current = [];
+    setCanUndo(false);
+    setCanRedo(false);
     paintSnapshot(snapshotRef.current);
   }, [initialDataUrl, paintSnapshot]);
 
@@ -193,8 +200,13 @@ export function SketchPad({
 
     event.preventDefault();
     const before = snapshotRef.current ?? '';
-    setUndoStack((prev) => [...prev.slice(-24), before]);
-    setRedoStack([]);
+    const nextUndo = undoStackRef.current.slice(-11);
+    nextUndo.push(before);
+    undoStackRef.current = nextUndo;
+    redoStackRef.current = [];
+    setCanUndo(true);
+    setCanRedo((prev) => (prev ? false : prev));
+    strokeUsedEraserRef.current = tool === 'eraser';
 
     try {
       canvas.setPointerCapture(event.pointerId);
@@ -262,20 +274,24 @@ export function SketchPad({
       // ignore if already released
     }
 
-    const nextUrl = exportDataUrl();
+    const nextUrl = exportDataUrl(strokeUsedEraserRef.current);
+    strokeUsedEraserRef.current = false;
     snapshotRef.current = nextUrl;
     const nonEmpty = Boolean(nextUrl);
     hasInkRef.current = nonEmpty;
-    setHasInk(nonEmpty);
+    setHasInk((prev) => (prev === nonEmpty ? prev : nonEmpty));
     onChange(nextUrl);
   };
 
   const handleUndo = () => {
-    if (undoStack.length === 0) return;
-    const previous = undoStack[undoStack.length - 1] ?? '';
+    const stack = undoStackRef.current;
+    if (stack.length === 0) return;
+    const previous = stack[stack.length - 1] ?? '';
     const current = snapshotRef.current ?? '';
-    setUndoStack((prev) => prev.slice(0, -1));
-    setRedoStack((prev) => [...prev, current]);
+    undoStackRef.current = stack.slice(0, -1);
+    redoStackRef.current = [...redoStackRef.current.slice(-11), current];
+    setCanUndo(undoStackRef.current.length > 0);
+    setCanRedo(true);
     const nextUrl = previous || null;
     snapshotRef.current = nextUrl;
     hasInkRef.current = Boolean(nextUrl);
@@ -285,11 +301,14 @@ export function SketchPad({
   };
 
   const handleRedo = () => {
-    if (redoStack.length === 0) return;
-    const next = redoStack[redoStack.length - 1] ?? '';
+    const stack = redoStackRef.current;
+    if (stack.length === 0) return;
+    const next = stack[stack.length - 1] ?? '';
     const current = snapshotRef.current ?? '';
-    setRedoStack((prev) => prev.slice(0, -1));
-    setUndoStack((prev) => [...prev, current]);
+    redoStackRef.current = stack.slice(0, -1);
+    undoStackRef.current = [...undoStackRef.current.slice(-11), current];
+    setCanUndo(true);
+    setCanRedo(redoStackRef.current.length > 0);
     const nextUrl = next || null;
     snapshotRef.current = nextUrl;
     hasInkRef.current = Boolean(nextUrl);
@@ -301,9 +320,11 @@ export function SketchPad({
   const handleConfirmClear = () => {
     setConfirmClearOpen(false);
     if (snapshotRef.current) {
-      setUndoStack((prev) => [...prev.slice(-24), snapshotRef.current!]);
+      undoStackRef.current = [...undoStackRef.current.slice(-11), snapshotRef.current];
+      setCanUndo(true);
     }
-    setRedoStack([]);
+    redoStackRef.current = [];
+    setCanRedo(false);
     snapshotRef.current = null;
     hasInkRef.current = false;
     setHasInk(false);
@@ -442,12 +463,12 @@ export function SketchPad({
           <button
             type="button"
             onClick={handleUndo}
-            disabled={undoStack.length === 0}
+            disabled={!canUndo}
             aria-label="Undo stroke"
             className="ghost-btn flex h-9 min-h-[36px] w-9 min-w-[36px] items-center justify-center rounded-full border-0 bg-transparent"
             style={{
               color: 'var(--ink)',
-              opacity: undoStack.length > 0 ? 1 : 0.28,
+              opacity: canUndo ? 1 : 0.28,
             }}
           >
             <Undo2 size={15} strokeWidth={1.8} aria-hidden="true" />
@@ -455,12 +476,12 @@ export function SketchPad({
           <button
             type="button"
             onClick={handleRedo}
-            disabled={redoStack.length === 0}
+            disabled={!canRedo}
             aria-label="Redo stroke"
             className="ghost-btn flex h-9 min-h-[36px] w-9 min-w-[36px] items-center justify-center rounded-full border-0 bg-transparent"
             style={{
               color: 'var(--ink)',
-              opacity: redoStack.length > 0 ? 1 : 0.28,
+              opacity: canRedo ? 1 : 0.28,
             }}
           >
             <Redo2 size={15} strokeWidth={1.8} aria-hidden="true" />

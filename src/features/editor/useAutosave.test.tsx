@@ -174,4 +174,42 @@ describe('useAutosave', () => {
     expect(result.current.status).toBe('error');
     expect(result.current.statusText).toMatch(/couldn't save/i);
   });
+
+  it('skips content React state churn when syncContentState is false while still flushing latest text', async () => {
+    const saveFn = vi.fn(async (input: SaveEntryInput): Promise<JournalEntry | null> => ({
+      id: '1',
+      date: input.date,
+      content: input.content,
+      createdAt: 1,
+      updatedAt: 2,
+    }));
+
+    const { result } = renderHook(() =>
+      useAutosave({
+        date: '2026-12-24',
+        active: true,
+        initialContent: '',
+        syncContentState: false,
+        saveFn,
+      }),
+    );
+
+    act(() => {
+      result.current.setContent('Typing without rerender storm');
+    });
+
+    expect(result.current.hasContent).toBe(true);
+    expect(result.current.content).toBe('');
+
+    await act(async () => {
+      await result.current.flush();
+    });
+
+    expect(saveFn).toHaveBeenCalledWith({
+      date: '2026-12-24',
+      content: 'Typing without rerender storm',
+      promptId: undefined,
+    });
+    expect(result.current.statusText).toBe('Saved');
+  });
 });

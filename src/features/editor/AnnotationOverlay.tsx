@@ -45,15 +45,20 @@ export function AnnotationOverlay({
 }: AnnotationOverlayProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const drawingRef = useRef(false);
+  const strokeUsedEraserRef = useRef(false);
   const lastPointRef = useRef<{ x: number; y: number } | null>(null);
   const snapshotRef = useRef<string | null>(initialDataUrl ?? null);
   const logicalSizeRef = useRef<{ width: number; height: number }>({ width: 0, height: 0 });
+  const undoStackRef = useRef<string[]>([]);
+  const redoStackRef = useRef<string[]>([]);
 
   const [tool, setTool] = useState<AnnotateTool>('highlighter');
   const [penColor, setPenColor] = useState<string>(PEN_COLORS[0].color);
-  const [undoStack, setUndoStack] = useState<string[]>([]);
-  const [redoStack, setRedoStack] = useState<string[]>([]);
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
   const [hasInk, setHasInk] = useState(Boolean(initialDataUrl));
+
+  const shouldMountCanvas = active || hasInk || Boolean(initialDataUrl);
 
   const paintSnapshot = useCallback((dataUrl: string | null) => {
     const canvas = canvasRef.current;
@@ -83,11 +88,14 @@ export function AnnotationOverlay({
   }, []);
 
   useEffect(() => {
+    if (!shouldMountCanvas) return;
     const canvas = canvasRef.current;
     const parent = canvas?.parentElement;
     if (!canvas || !parent) return;
 
+    let rafId: number | null = null;
     const applySize = () => {
+      rafId = null;
       const rect = parent.getBoundingClientRect();
       const width = Math.floor(rect.width);
       const height = Math.floor(rect.height);
@@ -120,29 +128,42 @@ export function AnnotationOverlay({
       }
     };
 
+    const scheduleSize = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(applySize);
+    };
+
     applySize();
     if (typeof ResizeObserver !== 'undefined') {
-      const observer = new ResizeObserver(applySize);
+      const observer = new ResizeObserver(scheduleSize);
       observer.observe(parent);
-      return () => observer.disconnect();
+      return () => {
+        if (rafId !== null) window.cancelAnimationFrame(rafId);
+        observer.disconnect();
+      };
     }
-    window.addEventListener('resize', applySize);
-    return () => window.removeEventListener('resize', applySize);
-  }, [paintSnapshot]);
+    window.addEventListener('resize', scheduleSize);
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', scheduleSize);
+    };
+  }, [paintSnapshot, shouldMountCanvas]);
 
   useEffect(() => {
     if (drawingRef.current) return;
     if ((initialDataUrl ?? null) === snapshotRef.current) return;
     snapshotRef.current = initialDataUrl ?? null;
     setHasInk(Boolean(initialDataUrl));
-    setUndoStack([]);
-    setRedoStack([]);
+    undoStackRef.current = [];
+    redoStackRef.current = [];
+    setCanUndo(false);
+    setCanRedo(false);
     paintSnapshot(snapshotRef.current);
   }, [initialDataUrl, paintSnapshot]);
 
-  const exportUrl = useCallback((): string | null => {
+  const exportUrl = useCallback((checkBlank: boolean): string | null => {
     const canvas = canvasRef.current;
-    if (!canvas || !canvasHasInk(canvas)) return null;
+    if (!canvas || (checkBlank && !canvasHasInk(canvas))) return null;
     try {
       return canvas.toDataURL('image/png');
     } catch {
@@ -190,8 +211,11 @@ export function AnnotationOverlay({
     if (!ctx) return;
 
     event.preventDefault();
-    setUndoStack((prev) => [...prev.slice(-24), snapshotRef.current ?? '']);
-    setRedoStack([]);
+    undoStackRef.current = [...undoStackRef.current.slice(-11), snapshotRef.current ?? ''];
+    redoStackRef.current = [];
+    setCanUndo(true);
+    setCanRedo((prev) => (prev ? false : prev));
+    strokeUsedEraserRef.current = tool === 'eraser';
     try {
       canvas.setPointerCapture(event.pointerId);
     } catch {
@@ -242,17 +266,22 @@ export function AnnotationOverlay({
     } catch {
       // ignore
     }
-    const nextUrl = exportUrl();
+    const nextUrl = exportUrl(strokeUsedEraserRef.current);
+    strokeUsedEraserRef.current = false;
     snapshotRef.current = nextUrl;
-    setHasInk(Boolean(nextUrl));
+    const nonEmpty = Boolean(nextUrl);
+    setHasInk((prev) => (prev === nonEmpty ? prev : nonEmpty));
     onChange(nextUrl);
   };
 
   const handleUndo = () => {
-    if (undoStack.length === 0) return;
-    const previous = undoStack[undoStack.length - 1] ?? '';
-    setUndoStack((prev) => prev.slice(0, -1));
-    setRedoStack((prev) => [...prev, snapshotRef.current ?? '']);
+    const stack = undoStackRef.current;
+    if (stack.length === 0) return;
+    const previous = stack[stack.length - 1] ?? '';
+    undoStackRef.current = stack.slice(0, -1);
+    redoStackRef.current = [...redoStackRef.current.slice(-11), snapshotRef.current ?? ''];
+    setCanUndo(undoStackRef.current.length > 0);
+    setCanRedo(true);
     const nextUrl = previous || null;
     snapshotRef.current = nextUrl;
     setHasInk(Boolean(nextUrl));
@@ -261,10 +290,13 @@ export function AnnotationOverlay({
   };
 
   const handleRedo = () => {
-    if (redoStack.length === 0) return;
-    const next = redoStack[redoStack.length - 1] ?? '';
-    setRedoStack((prev) => prev.slice(0, -1));
-    setUndoStack((prev) => [...prev, snapshotRef.current ?? '']);
+    const stack = redoStackRef.current;
+    if (stack.length === 0) return;
+    const next = stack[stack.length - 1] ?? '';
+    redoStackRef.current = stack.slice(0, -1);
+    undoStackRef.current = [...undoStackRef.current.slice(-11), snapshotRef.current ?? ''];
+    setCanUndo(true);
+    setCanRedo(redoStackRef.current.length > 0);
     const nextUrl = next || null;
     snapshotRef.current = nextUrl;
     setHasInk(Boolean(nextUrl));
@@ -274,14 +306,18 @@ export function AnnotationOverlay({
 
   const handleClear = () => {
     if (snapshotRef.current) {
-      setUndoStack((prev) => [...prev.slice(-24), snapshotRef.current!]);
+      undoStackRef.current = [...undoStackRef.current.slice(-11), snapshotRef.current];
+      setCanUndo(true);
     }
-    setRedoStack([]);
+    redoStackRef.current = [];
+    setCanRedo(false);
     snapshotRef.current = null;
     setHasInk(false);
     paintSnapshot(null);
     onChange(null);
   };
+
+  if (!shouldMountCanvas) return null;
 
   return (
     <>
@@ -381,20 +417,20 @@ export function AnnotationOverlay({
           <button
             type="button"
             onClick={handleUndo}
-            disabled={undoStack.length === 0}
+            disabled={!canUndo}
             aria-label="Undo mark"
             className="flex h-9 min-h-[36px] w-9 min-w-[36px] items-center justify-center rounded-full border-0 bg-transparent"
-            style={{ color: 'var(--ink)', opacity: undoStack.length > 0 ? 1 : 0.28 }}
+            style={{ color: 'var(--ink)', opacity: canUndo ? 1 : 0.28 }}
           >
             <Undo2 size={15} strokeWidth={1.8} aria-hidden="true" />
           </button>
           <button
             type="button"
             onClick={handleRedo}
-            disabled={redoStack.length === 0}
+            disabled={!canRedo}
             aria-label="Redo mark"
             className="flex h-9 min-h-[36px] w-9 min-w-[36px] items-center justify-center rounded-full border-0 bg-transparent"
-            style={{ color: 'var(--ink)', opacity: redoStack.length > 0 ? 1 : 0.28 }}
+            style={{ color: 'var(--ink)', opacity: canRedo ? 1 : 0.28 }}
           >
             <Redo2 size={15} strokeWidth={1.8} aria-hidden="true" />
           </button>
