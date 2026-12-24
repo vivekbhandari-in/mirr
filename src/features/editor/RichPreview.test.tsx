@@ -52,4 +52,14 @@ describe('RichPreview', () => {
     await user.click(screen.getByRole('button', { name: 'Edit sketch' }));
     expect(onEditSketch).toHaveBeenCalledTimes(1);
   });
+
+  it('renders nested inline styles without leaking raw markdown delimiters', () => {
+    render(<RichPreview content="**==bold highlight==** and ~~*crossed*~~" />);
+    const mark = screen.getByText('bold highlight');
+    expect(mark.tagName).toBe('MARK');
+    expect(mark.parentElement?.tagName).toBe('STRONG');
+    const em = screen.getByText('crossed');
+    expect(em.tagName).toBe('EM');
+    expect(em.parentElement?.tagName).toBe('S');
+  });
 });

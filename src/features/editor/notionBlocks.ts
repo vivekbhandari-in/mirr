@@ -118,7 +118,19 @@ export function sanitizeInlineHtml(raw: string): string {
       if (isCozyInkColor(ink) && inner) {
         return `<span data-ink="${ink}" class="ink-${ink}">${inner}</span>`;
       }
-      return inner;
+      // Preserve inline styles created by Chrome/Safari execCommand (bold/italic/underline/strike)
+      let wrapped = inner;
+      if (wrapped) {
+        const fw = el.style.fontWeight;
+        const td = el.style.textDecorationLine || el.style.textDecoration || '';
+        if (td.includes('line-through')) wrapped = `<s>${wrapped}</s>`;
+        if (td.includes('underline')) wrapped = `<u>${wrapped}</u>`;
+        if (el.style.fontStyle === 'italic') wrapped = `<em>${wrapped}</em>`;
+        if (fw === 'bold' || fw === 'bolder' || Number(fw) >= 600) {
+          wrapped = `<strong>${wrapped}</strong>`;
+        }
+      }
+      return wrapped;
     }
     if (tag === 'strong' || tag === 'b') {
       return inner ? `<strong>${inner}</strong>` : '';

@@ -37,7 +37,7 @@ function renderInline(text: string): ReactNode[] {
     } else if (/^<u>/i.test(raw) && /<\/u>$/i.test(raw)) {
       tokens.push(
         <u key={`u-${keyIdx}`} className="underline decoration-1 underline-offset-4">
-          {raw.slice(3, -4)}
+          {renderInline(raw.slice(3, -4))}
         </u>,
       );
     } else if (raw.startsWith('`') && raw.endsWith('`')) {
@@ -49,25 +49,25 @@ function renderInline(text: string): ReactNode[] {
     } else if (raw.startsWith('~~') && raw.endsWith('~~')) {
       tokens.push(
         <s key={`s-${keyIdx}`} className="line-through opacity-75">
-          {raw.slice(2, -2)}
+          {renderInline(raw.slice(2, -2))}
         </s>,
       );
     } else if (raw.startsWith('==') && raw.endsWith('==')) {
       tokens.push(
         <mark key={`m-${keyIdx}`} className="mark-highlight font-medium">
-          {raw.slice(2, -2)}
+          {renderInline(raw.slice(2, -2))}
         </mark>,
       );
     } else if (raw.startsWith('**') && raw.endsWith('**')) {
       tokens.push(
         <strong key={`b-${keyIdx}`} className="font-semibold">
-          {raw.slice(2, -2)}
+          {renderInline(raw.slice(2, -2))}
         </strong>,
       );
     } else if (raw.startsWith('*') && raw.endsWith('*')) {
       tokens.push(
         <em key={`i-${keyIdx}`} className="italic">
-          {raw.slice(1, -1)}
+          {renderInline(raw.slice(1, -1))}
         </em>,
       );
     }

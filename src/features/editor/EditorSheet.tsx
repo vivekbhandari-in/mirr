@@ -373,11 +373,15 @@ export function EditorSheet({
 
   const handleBarUndo = useCallback(() => editorRef.current?.undo(), []);
   const handleBarToggleDraw = useCallback(() => {
+    editorRef.current?.flushPending();
+    editorRef.current?.blur();
     setAnnotateOpen(false);
     setArrangeMode(false);
     setDrawOpen((prev) => !prev);
   }, []);
   const handleBarToggleAnnotate = useCallback(() => {
+    editorRef.current?.flushPending();
+    editorRef.current?.blur();
     setDrawOpen(false);
     setArrangeMode(false);
     setAnnotateOpen((prev) => !prev);
@@ -434,7 +438,12 @@ export function EditorSheet({
           style={{ backgroundColor: 'rgba(31, 33, 32, 0.16)' }}
         />
 
-        <header className="grid flex-none grid-cols-[48px_1fr_48px] items-center text-center">
+        <header
+          aria-hidden={annotateOpen}
+          className={`grid flex-none grid-cols-[48px_1fr_48px] items-center text-center transition-opacity duration-150 ${
+            annotateOpen ? 'pointer-events-none opacity-0' : 'opacity-100'
+          }`}
+        >
           <button
             type="button"
             onClick={() => void handleClose()}
@@ -752,6 +761,7 @@ export function EditorSheet({
                 />
                 <AnnotationOverlay
                   active={annotateOpen}
+                  headerTitle={displayDate}
                   initialDataUrl={annotationDataUrl ?? undefined}
                   onChange={handleAnnotationChange}
                   onDone={() => setAnnotateOpen(false)}

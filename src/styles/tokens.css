@@ -29,15 +29,15 @@
   --ink-plum: #7c4d7b;
   --ink-amber: #a16b1f;
 
-  /* Liquid glass surface, specular rim, hairline ring & soft shadows */
-  --glass-bg: rgba(255, 255, 255, 0.74);
-  --glass-border: rgba(31, 33, 32, 0.075);
-  --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.94), inset 0 -1px 0 rgba(31, 33, 32, 0.04);
-  --glass-shadow: 0 10px 30px rgba(20, 26, 23, 0.09), 0 2px 6px rgba(20, 26, 23, 0.04);
+  /* Liquid glass surface, crisp uniform rim & clean un-smudged shadows */
+  --glass-bg: rgba(255, 255, 255, 0.86);
+  --glass-border: rgba(31, 33, 32, 0.085);
+  --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  --glass-shadow: 0 6px 20px rgba(20, 26, 23, 0.07), 0 1px 3px rgba(20, 26, 23, 0.04);
 
-  --shadow-soft: 0 2px 10px rgba(20, 26, 23, 0.045), 0 8px 24px rgba(20, 26, 23, 0.03), inset 0 1px 0 rgba(255, 255, 255, 0.92);
-  --shadow-hover: 0 6px 22px rgba(20, 26, 23, 0.075), 0 2px 6px rgba(20, 26, 23, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.96);
-  --shadow-sheet: 0 -2px 24px rgba(20, 26, 23, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --shadow-soft: 0 2px 8px rgba(20, 26, 23, 0.04), 0 1px 2px rgba(20, 26, 23, 0.03);
+  --shadow-hover: 0 6px 18px rgba(20, 26, 23, 0.07), 0 2px 4px rgba(20, 26, 23, 0.04);
+  --shadow-sheet: 0 -2px 18px rgba(20, 26, 23, 0.035);
   --shadow-nav: var(--glass-shadow);
   --scrim: rgba(20, 24, 22, 0.34);
 

@@ -91,7 +91,7 @@ export function HomeView({
     >
       {/* Top stone tray: optical midline locks Calendar — Hey, {name} — Profile */}
       <div
-        className="home-head flex flex-none flex-col gap-3 px-4 pt-4 pb-4 sm:px-6 md:px-8 md:pt-6"
+        className="home-head flex flex-none flex-col gap-3 px-4 pt-4 pb-5 sm:px-6 md:px-8 md:pt-6"
         data-away={away}
       >
         <div style={staggerStyle(0)} className="stagger-item">
@@ -179,7 +179,7 @@ export function HomeView({
               ? `Edit note for ${formatDisplayDate(todayKey)}`
               : `Write note for ${formatDisplayDate(todayKey)}`
           }
-          className="paper-note-btn group flex w-full min-w-0 flex-col gap-3 overflow-hidden rounded-[24px] p-5 text-left sm:p-6"
+          className="paper-note-btn group flex w-full min-w-0 flex-col gap-3 rounded-[24px] p-5 text-left sm:p-6"
           style={{
             backgroundColor: 'var(--card)',
             borderColor: 'var(--line)',

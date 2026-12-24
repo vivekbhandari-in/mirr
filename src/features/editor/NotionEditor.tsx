@@ -111,7 +111,6 @@ function getBlockClassAndStyle(type: BlockType, checked?: boolean) {
 interface EditableBlockProps {
   block: EditorBlock;
   isOnlyBlock: boolean;
-  isActive: boolean;
   arrangeMode: boolean;
   isDragging: boolean;
   dragOffsetY: number;
@@ -134,7 +133,6 @@ interface EditableBlockProps {
 const EditableBlock = memo(function EditableBlock({
   block,
   isOnlyBlock,
-  isActive,
   arrangeMode,
   isDragging,
   dragOffsetY,
@@ -227,9 +225,11 @@ const EditableBlock = memo(function EditableBlock({
   }
 
   const meta = getBlockClassAndStyle(block.type, block.checked);
+  // Keep the daily whisper prompt ONLY on the very first empty block when nothing is written.
+  // Never repeat it on new empty lines after pressing Enter!
+  const isEmptyBlock = block.html.replace(/<br\s*\/?>/gi, '').trim().length === 0;
   const showPlaceholder =
-    block.html.replace(/<br\s*\/?>/gi, '').trim().length === 0 &&
-    (isOnlyBlock || block.type !== 'p' || isActive);
+    isEmptyBlock && (isOnlyBlock || block.type !== 'p');
   const placeholderText = block.type === 'p' ? fallbackPlaceholder : meta.placeholder;
 
   const editable = (
@@ -373,10 +373,19 @@ function toggleRangeTag(
 
   if (existing) {
     const parent = existing.parentNode;
+    const first = existing.firstChild;
+    const last = existing.lastChild;
     while (existing.firstChild) {
       parent?.insertBefore(existing.firstChild, existing);
     }
     parent?.removeChild(existing);
+    if (first && last) {
+      const restored = document.createRange();
+      restored.setStartBefore(first);
+      restored.setEndAfter(last);
+      selection.removeAllRanges();
+      selection.addRange(restored);
+    }
   } else {
     const wrapper = document.createElement(tagName);
     if (className) wrapper.className = className;
@@ -387,8 +396,12 @@ function toggleRangeTag(
       wrapper.appendChild(fragment);
       range.insertNode(wrapper);
     }
+    // Keep wrapped text selected so users can chain Bold + Highlight + Underline cleanly!
+    const restored = document.createRange();
+    restored.selectNodeContents(wrapper);
+    selection.removeAllRanges();
+    selection.addRange(restored);
   }
-  selection.removeAllRanges();
 }
 
 export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
@@ -927,13 +940,30 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
       commitBlocks(next);
     }, [activeId, commitBlocks]);
 
+    const resolveTargetBlock = useCallback((): { id: string; el: HTMLDivElement } | null => {
+      const sel = window.getSelection();
+      const anchor = sel?.anchorNode ?? null;
+      if (anchor) {
+        for (const [id, el] of blockElsRef.current.entries()) {
+          if (el.contains(anchor)) {
+            return { id, el };
+          }
+        }
+      }
+      const fallbackId = activeId ?? blocksRef.current[0]?.id;
+      const fallbackEl = fallbackId ? blockElsRef.current.get(fallbackId) : null;
+      return fallbackId && fallbackEl ? { id: fallbackId, el: fallbackEl } : null;
+    }, [activeId]);
+
     const applyInlineCommand = useCallback(
       (cmd: InlineFormatCmd) => {
-        const targetId = activeId ?? blocksRef.current[0]?.id;
-        const el = targetId ? blockElsRef.current.get(targetId) : null;
-        if (!targetId || !el) return;
+        const target = resolveTargetBlock();
+        if (!target) return;
+        const { id: targetId, el } = target;
 
-        el.focus();
+        if (document.activeElement !== el) {
+          el.focus();
+        }
         if (cmd === 'highlight') {
           toggleRangeTag(el, 'mark', 'mark-highlight');
         } else if (cmd === 'code') {
@@ -945,16 +975,18 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
         }
         handleBlockInput(targetId, el);
       },
-      [activeId, handleBlockInput],
+      [resolveTargetBlock, handleBlockInput],
     );
 
     const applyTextColor = useCallback(
       (color: CozyInkColor | null) => {
-        const targetId = activeId ?? blocksRef.current[0]?.id;
-        const el = targetId ? blockElsRef.current.get(targetId) : null;
-        if (!targetId || !el) return;
+        const target = resolveTargetBlock();
+        if (!target) return;
+        const { id: targetId, el } = target;
 
-        el.focus();
+        if (document.activeElement !== el) {
+          el.focus();
+        }
         const selection = window.getSelection();
         const hasRange =
           selection &&
@@ -1011,7 +1043,7 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
         }
         handleBlockInput(targetId, el);
       },
-      [activeId, handleBlockInput],
+      [resolveTargetBlock, handleBlockInput],
     );
 
     const focusLastBlock = useCallback(() => {
@@ -1119,7 +1151,6 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
               key={block.id}
               block={block}
               isOnlyBlock={blocks.length === 1}
-              isActive={activeId === block.id}
               arrangeMode={arrangeMode}
               isDragging={isDragging}
               dragOffsetY={isDragging ? dragState.offsetY : 0}

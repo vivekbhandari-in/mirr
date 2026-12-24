@@ -361,7 +361,7 @@
   background-size: 16px 16px;
 }
 
-/* Liquid-glass floating bottom pill — optimized single GPU layer for 60fps mobile */
+/* Liquid-glass floating bottom pill — clean uniform rim, unclipped curves */
 .glass-pill {
   background-color: var(--glass-bg);
   border: 1px solid var(--glass-border);
@@ -434,20 +434,20 @@
   border-bottom: 0;
 }
 
-/* Subtle top-right sage bookmark/calendar button with crisp specular rim (no blur cost) */
+/* Subtle top-right sage bookmark/calendar button — crisp clean edge */
 .sage-circle-btn {
-  background-color: var(--glass-bg);
+  background-color: var(--card);
   color: var(--sage);
   border: 1px solid var(--glass-border);
-  box-shadow: var(--glass-rim), var(--shadow-soft);
+  box-shadow: var(--shadow-soft);
 }
 
-/* Soft circular/pill header controls with crisp specular rim (no blur cost) */
+/* Soft circular/pill header controls — crisp clean edge */
 .header-pill-btn {
-  background-color: var(--glass-bg);
+  background-color: var(--card);
   color: var(--ink);
   border: 1px solid var(--glass-border);
-  box-shadow: var(--glass-rim), var(--shadow-soft);
+  box-shadow: var(--shadow-soft);
 }
 
 /* Tag chip dot */

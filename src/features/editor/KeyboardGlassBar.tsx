@@ -426,7 +426,7 @@ export const KeyboardGlassBar = memo(function KeyboardGlassBar({
       <div
         role="toolbar"
         aria-label={hasSelection ? 'Text style toolbar' : 'Editor toolbar'}
-        className="glass-pill flex h-[54px] w-full items-center justify-between overflow-hidden rounded-full px-2"
+        className="glass-pill flex h-[54px] w-full items-center justify-between rounded-full px-2"
       >
         {!hasSelection ? (
           <div

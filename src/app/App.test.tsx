@@ -71,10 +71,23 @@ describe('MIRR end-to-end app flow', () => {
 
     await user.click(screen.getByRole('button', { name: /write note for/i }));
     const editor = screen.getByRole('dialog', { name: /journal entry for/i });
+    const editable = within(editor).getByRole('textbox', { name: 'Journal text' });
+    await user.click(editable);
+    expect(document.activeElement).toBe(editable);
+
     const toolbar = screen.getByRole('toolbar', { name: 'Editor toolbar' });
     await user.click(within(toolbar).getByRole('button', { name: 'Insert' }));
     await user.click(screen.getByRole('menuitem', { name: 'Mark' }));
-    expect(within(editor).getByRole('toolbar', { name: 'Draw over text tools' })).toBeInTheDocument();
+
+    // Keyboard automatically hides when opening draw-over-text mode
+    expect(document.activeElement).not.toBe(editable);
+
+    const markBar = within(editor).getByRole('toolbar', { name: 'Draw over text tools' });
+    expect(markBar).toBeInTheDocument();
+    expect(within(markBar).getByRole('button', { name: 'Blue pen' })).toBeInTheDocument();
+    expect(within(markBar).getByRole('button', { name: 'Red pen' })).toBeInTheDocument();
+    expect(within(markBar).getByRole('button', { name: 'Highlighter marker' })).toBeInTheDocument();
+    expect(within(markBar).getByRole('button', { name: 'Annotation eraser' })).toBeInTheDocument();
     await user.click(within(editor).getByRole('button', { name: 'Done' }));
     expect(within(editor).queryByRole('toolbar', { name: 'Draw over text tools' })).not.toBeInTheDocument();
   });

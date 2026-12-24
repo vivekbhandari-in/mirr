@@ -75,6 +75,15 @@ describe('notionBlocks converter', () => {
     expect(clean).not.toContain('evil');
   });
 
+  it('preserves Chrome/Safari inline style formatting spans during sanitization', () => {
+    const styled =
+      '<span style="font-weight: 700;">Bold</span> <span style="font-style: italic;">Ital</span> <span style="text-decoration: underline line-through;">Both</span>';
+    const clean = sanitizeInlineHtml(styled);
+    expect(clean).toContain('<strong>Bold</strong>');
+    expect(clean).toContain('<em>Ital</em>');
+    expect(clean).toContain('<u><s>Both</s></u>');
+  });
+
   it('serializes blank block document to empty string so empty rows are never stored', () => {
     const blocks = markdownToBlocks('');
     expect(blocksToMarkdown(blocks)).toBe('');
