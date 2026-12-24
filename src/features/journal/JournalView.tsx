@@ -114,7 +114,7 @@ export function JournalView({
   return (
     <main
       aria-label="Journal"
-      className="no-scrollbar mx-auto flex w-full max-w-[780px] flex-1 flex-col gap-5 overflow-y-auto px-4 pt-3 pb-[112px] sm:px-6 md:pt-5 md:pb-[124px] lg:max-w-[1000px] lg:px-8"
+      className="no-scrollbar mx-auto flex w-full max-w-[780px] flex-1 flex-col gap-5 overflow-y-auto px-5 pt-4 pb-[116px] sm:px-7 md:pt-5 md:pb-[124px] lg:max-w-[1000px] lg:px-8"
     >
       <div style={{ ['--stagger-delay' as string]: '0ms' }} className="stagger-item">
         <TopBar

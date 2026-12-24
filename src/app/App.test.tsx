@@ -42,13 +42,16 @@ describe('MIRR end-to-end app flow', () => {
     expect(within(homeMain).getByText('A calm evening page.')).toBeInTheDocument();
     expect(within(homeMain).getByText('Tap to edit')).toBeInTheDocument();
 
-    // Navigate to Journal via top-left Calendar icon
+    // Navigate to Journal via top-right Calendar icon next to Menu
     await user.click(within(homeMain).getByRole('button', { name: 'Calendar' }));
     const journalMain = screen.getByRole('main', { name: 'Journal' });
     expect(within(journalMain).getByText('A calm evening page.')).toBeInTheDocument();
 
-    // Navigate to Settings via top-right Profile icon
-    await user.click(within(journalMain).getByRole('button', { name: 'Profile' }));
+    // Return Home and open Settings via top-right QuickMenu
+    await user.click(within(journalMain).getByRole('button', { name: 'Back to Home' }));
+    const homeAgain = screen.getByRole('main', { name: 'Home' });
+    await user.click(within(homeAgain).getByRole('button', { name: 'Menu' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Settings & backup' }));
     const settingsMain = screen.getByRole('main', { name: 'Settings' });
     expect(within(settingsMain).getByText(/not encrypted/i)).toBeInTheDocument();
     // Permanent website-only Download app button is visible in Settings

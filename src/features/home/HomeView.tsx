@@ -1,15 +1,24 @@
+import { CalendarDays } from 'lucide-react';
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { DateStrip } from '../../components/DateStrip';
-import { EchoCard } from '../../components/EchoCard';
+import { MemoriesCard } from '../../components/MemoriesCard';
+import { MirrBrandMark } from '../../components/MirrBrandMark';
+import { QuickMenu } from '../../components/QuickMenu';
 import { TopBar } from '../../components/TopBar';
 import { getDailyWhisper } from '../../data/whispers';
 import { formatDisplayDate, getCurrentWeek, getTodayKey } from '../../services/date';
-import type { BlockAnnotationRecord } from '../../services/db';
+import type {
+  BlockAnnotationRecord,
+  JournalEntry,
+  ThemePreference,
+} from '../../services/db';
 import type { EchoItem } from '../../services/echo';
 import { RichPreview } from '../editor/RichPreview';
 
 interface HomeViewProps {
   preferredName?: string;
+  theme: ThemePreference;
+  isInstalled?: boolean;
   todayContent?: string;
   todayTags: readonly string[];
   todaySketchDataUrl?: string;
@@ -17,14 +26,18 @@ interface HomeViewProps {
   todayAnnotationDataUrl?: string;
   todayBlockAnnotations?: readonly BlockAnnotationRecord[];
   echo?: EchoItem | null;
+  recentEntries?: readonly JournalEntry[];
   entryDates?: ReadonlySet<string>;
   away?: boolean;
   showReminderNudge?: boolean;
   installPrompt?: ReactNode;
   onOpenCalendar: () => void;
   onOpenSettings: () => void;
+  onChangeTheme: (theme: ThemePreference) => void;
+  onInstallApp?: () => void;
   onSelectDate: (dateKey: string) => void;
   onStartWriting: () => void;
+  onStartDrawing: () => void;
 }
 
 const EMPTY_DATES: ReadonlySet<string> = new Set();
@@ -35,6 +48,8 @@ function staggerStyle(delayMs: number): CSSProperties {
 
 export function HomeView({
   preferredName,
+  theme,
+  isInstalled = false,
   todayContent = '',
   todayTags,
   todaySketchDataUrl,
@@ -42,14 +57,18 @@ export function HomeView({
   todayAnnotationDataUrl,
   todayBlockAnnotations,
   echo = null,
+  recentEntries = [],
   entryDates = EMPTY_DATES,
   away = false,
   showReminderNudge = false,
   installPrompt,
   onOpenCalendar,
   onOpenSettings,
+  onChangeTheme,
+  onInstallApp,
   onSelectDate,
   onStartWriting,
+  onStartDrawing,
 }: HomeViewProps) {
   const displayName = preferredName?.trim() || 'you';
   const weekDays = getCurrentWeek();
@@ -72,7 +91,6 @@ export function HomeView({
     const handleMove = (moveEvent: PointerEvent) => {
       if (dragStartYRef.current === null) return;
       const delta = moveEvent.clientY - dragStartYRef.current;
-      // Allow upward drag freely; damp downward pull past top edge
       const damped = delta > 0 ? Math.min(24, delta * 0.28) : Math.max(-180, delta);
       setShadeDragY(damped);
     };
@@ -96,13 +114,13 @@ export function HomeView({
 
   const doodlePreview = todaySketchDataUrl ? (
     <div
-      className="dot-grid-paper flex w-full items-center justify-center overflow-hidden rounded-[12px] border p-1.5"
+      className="dot-grid-paper flex w-full flex-none items-center justify-center overflow-hidden rounded-[14px] border p-2"
       style={{ borderColor: 'var(--line)' }}
     >
       <img
         src={todaySketchDataUrl}
         alt="Saved doodle preview"
-        className="sketch-ink-layer max-h-[130px] w-auto max-w-full object-contain"
+        className="sketch-ink-layer max-h-[160px] w-auto max-w-full object-contain"
       />
     </div>
   ) : null;
@@ -131,8 +149,11 @@ export function HomeView({
       aria-label="Home"
       className="mx-auto flex w-full max-w-[760px] flex-1 flex-col overflow-hidden"
     >
-      {/* Top curved Control-Center shade: holds navbar, month & week strip;
-          slides UP off-screen when writing and glides back DOWN on Back. */}
+      {/* Top curved Control-Center shade with generous editorial breathing room:
+          Row 1: [ MIRR Logo ]                      [ Calendar ] [ Menu ]
+          Row 2:             Hey, {name} · December 2026
+          Row 3:              S  M  T  W  [T]  F  S
+          Handle:                    ────                                   */}
       <header
         aria-label="Journal overview shade"
         data-away={away}
@@ -142,55 +163,88 @@ export function HomeView({
             ? { transform: `translate3d(0, ${shadeDragY}px, 0)` }
             : undefined
         }
-        className="top-shade relative z-10 flex flex-none flex-col gap-3 rounded-b-[36px] px-4 pt-4 pb-2.5 sm:px-6 md:mx-4 md:px-8 md:pt-6"
+        className="top-shade relative z-20 flex flex-none flex-col gap-4 rounded-b-[32px] px-5 pt-4 pb-2.5 sm:px-7 md:mx-4 md:px-8 md:pt-5"
       >
-        <div style={staggerStyle(0)} className="stagger-item">
+        <div style={staggerStyle(0)} className="stagger-item relative z-30">
           <TopBar
-            leftMode="calendar"
-            rightMode="profile"
-            onLeft={onOpenCalendar}
-            onRight={onOpenSettings}
-            centerContent={
-              <h1
-                aria-label={`Hey, ${displayName}`}
-                className="flex flex-wrap items-baseline justify-center gap-x-1.5 pt-1"
-                style={{ fontSize: 'var(--text-lg)', lineHeight: 1.15 }}
+            leftSlot={
+              <button
+                type="button"
+                onClick={() => onSelectDate(todayKey)}
+                aria-label="Mirr journal — open today's page"
+                className="flex min-h-[46px] min-w-0 items-center rounded-[14px] border-0 bg-transparent px-0.5 py-0"
               >
-                <span className="greet-mask">
-                  <span
-                    className="greet-word font-serif-italic"
-                    style={{
-                      ['--word-delay' as string]: '0ms',
-                      color: 'var(--muted)',
-                      fontWeight: 400,
-                    }}
-                  >
-                    Hey,
-                  </span>
-                </span>
-                <span className="greet-mask">
-                  <span
-                    className="greet-word font-semibold tracking-[-0.025em]"
-                    style={{
-                      ['--word-delay' as string]: '80ms',
-                      color: 'var(--ink)',
-                    }}
-                  >
-                    {displayName}
-                  </span>
-                </span>
-              </h1>
+                <MirrBrandMark logoSize={46} />
+              </button>
+            }
+            rightSlot={
+              <>
+                <button
+                  type="button"
+                  onClick={onOpenCalendar}
+                  aria-label="Calendar"
+                  className="header-pill-btn ghost-btn flex h-10 min-h-[40px] w-10 min-w-[40px] items-center justify-center rounded-full"
+                  style={{ color: 'var(--sage)' }}
+                >
+                  <CalendarDays size={18} strokeWidth={1.85} aria-hidden="true" />
+                </button>
+                <QuickMenu
+                  theme={theme}
+                  isInstalled={isInstalled}
+                  onWriteToday={onStartWriting}
+                  onDrawToday={onStartDrawing}
+                  onOpenCalendar={onOpenCalendar}
+                  onOpenSettings={onOpenSettings}
+                  onChangeTheme={onChangeTheme}
+                  onInstallApp={onInstallApp}
+                />
+              </>
             }
           />
         </div>
 
-        <div style={staggerStyle(40)} className="stagger-item flex flex-col gap-2">
+        <div
+          style={staggerStyle(35)}
+          className="stagger-item flex flex-col items-center gap-1 text-center"
+        >
+          <h1
+            aria-label={`Hey, ${displayName}`}
+            className="flex flex-wrap items-baseline justify-center gap-x-1.5"
+            style={{ fontSize: 'var(--text-lg)', lineHeight: 1.15 }}
+          >
+            <span className="greet-mask">
+              <span
+                className="greet-word font-serif-italic"
+                style={{
+                  ['--word-delay' as string]: '0ms',
+                  color: 'var(--muted)',
+                  fontWeight: 400,
+                }}
+              >
+                Hey,
+              </span>
+            </span>
+            <span className="greet-mask">
+              <span
+                className="greet-word font-semibold tracking-[-0.025em]"
+                style={{
+                  ['--word-delay' as string]: '80ms',
+                  color: 'var(--ink)',
+                }}
+              >
+                {displayName}
+              </span>
+            </span>
+          </h1>
           <p
-            className="text-center font-medium tracking-[0.01em]"
-            style={{ fontSize: 'var(--text-sm)', color: 'var(--muted)' }}
+            className="font-medium tracking-[0.015em]"
+            style={{ fontSize: 'var(--text-sm)', color: 'var(--muted)', lineHeight: 1.3 }}
           >
             {monthLabel}
           </p>
+        </div>
+
+        <div style={staggerStyle(65)} className="stagger-item">
           <DateStrip
             days={weekDays}
             entryDates={entryDates}
@@ -205,25 +259,25 @@ export function HomeView({
           onClick={onStartWriting}
           onPointerDown={handleShadeGrabStart}
           aria-label="Slide up to open today's page"
-          className="mx-auto flex h-6 min-h-[24px] w-24 items-center justify-center rounded-full border-0 bg-transparent p-0 touch-none"
+          className="mx-auto -mt-1 flex h-6 min-h-[24px] w-24 items-center justify-center rounded-full border-0 bg-transparent p-0 touch-none"
         >
           <span
             aria-hidden="true"
             className="block h-[4px] w-10 rounded-full"
-            style={{ backgroundColor: 'color-mix(in srgb, var(--ink) 18%, transparent)' }}
+            style={{ backgroundColor: 'color-mix(in srgb, var(--ink) 16%, transparent)' }}
           />
         </button>
       </header>
 
-      {/* Open stone canvas beneath the top shade holding the calm Notepad card */}
+      {/* Open stone canvas beneath the top shade holding Today's Notepad & unified Memories */}
       <section
         aria-label="Today's journal page"
         data-away={away}
-        className="home-canvas no-scrollbar overscroll-contain flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overflow-x-hidden px-4 pt-5 pb-[110px] sm:px-6 md:px-8 md:pb-[116px]"
+        className="home-canvas no-scrollbar overscroll-contain relative z-0 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overflow-x-hidden px-4 pt-5 pb-[116px] sm:px-6 md:px-8 md:pb-[124px]"
       >
         {showReminderNudge && (
           <p
-            className="font-serif-italic text-center"
+            className="font-serif-italic flex-none text-center"
             style={{ color: 'var(--sage)', fontSize: 'var(--text-sm)' }}
           >
             Whenever you&apos;re ready, today&apos;s page is open.
@@ -238,8 +292,8 @@ export function HomeView({
               ? `Edit note for ${formatDisplayDate(todayKey)}`
               : `Write note for ${formatDisplayDate(todayKey)}`
           }
-          style={staggerStyle(80)}
-          className="paper-note-btn stagger-item group flex w-full min-w-0 flex-col gap-3 rounded-[26px] p-5 text-left sm:p-6"
+          style={staggerStyle(95)}
+          className="paper-note-btn stagger-item group flex w-full min-w-0 flex-none flex-col gap-3 rounded-[24px] p-5 text-left sm:p-6"
         >
           <div
             className="flex w-full min-w-0 items-center justify-between gap-3 border-b pb-3"
@@ -283,15 +337,23 @@ export function HomeView({
           )}
 
           {hasTodayContent ? (
-            <div className="glimpse-clip pointer-events-none relative flex max-h-[260px] w-full min-w-0 flex-col gap-3 overflow-hidden">
+            <div className="pointer-events-none relative flex w-full min-w-0 flex-col gap-3">
               {todaySketchPosition === 'top' ? (
                 <>
                   {doodlePreview}
-                  {textPreview}
+                  {textPreview && (
+                    <div className="glimpse-clip max-h-[160px] w-full min-w-0 overflow-hidden">
+                      {textPreview}
+                    </div>
+                  )}
                 </>
               ) : (
                 <>
-                  {textPreview}
+                  {textPreview && (
+                    <div className="glimpse-clip max-h-[160px] w-full min-w-0 overflow-hidden">
+                      {textPreview}
+                    </div>
+                  )}
                   {doodlePreview}
                 </>
               )}
@@ -310,9 +372,14 @@ export function HomeView({
           )}
         </button>
 
-        {echo && <EchoCard echo={echo} onOpen={onSelectDate} />}
+        <MemoriesCard
+          echo={echo}
+          recentEntries={recentEntries}
+          onOpen={onSelectDate}
+          onSeeAll={onOpenCalendar}
+        />
 
-        {installPrompt}
+        {installPrompt && <div className="flex-none">{installPrompt}</div>}
       </section>
     </main>
   );

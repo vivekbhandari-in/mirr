@@ -32,8 +32,8 @@
 
   button {
     cursor: pointer;
-    min-height: 48px;
-    min-width: 48px;
+    min-height: 44px;
+    min-width: 44px;
     transition:
       transform var(--duration-press) var(--ease-out),
       color var(--duration-hover) ease,
@@ -74,6 +74,163 @@
 .font-serif-italic {
   font-family: var(--font-serif);
   font-style: italic;
+}
+
+.font-serif-display {
+  font-family: var(--font-serif);
+  font-weight: 600;
+}
+
+/* Calm editorial shimmer skeleton matching MIRR stone/paper tones */
+.skeleton-block {
+  background-color: var(--card-subtle);
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.55) 50%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  animation: mirr-shimmer 1.35s var(--ease-in-out) infinite;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .skeleton-block {
+    background-image: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(255, 255, 255, 0.08) 50%,
+      transparent 100%
+    );
+  }
+}
+
+:root[data-theme='dark'] .skeleton-block {
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.08) 50%,
+    transparent 100%
+  );
+}
+
+@keyframes mirr-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+/* Minimal, refined startup motion graphic */
+.splash-shell {
+  transition:
+    opacity 320ms var(--ease-out),
+    transform 360ms var(--ease-drawer);
+}
+
+.splash-shell[data-leaving='true'] {
+  opacity: 0;
+  transform: translate3d(0, -12px, 0) scale(1.01);
+  pointer-events: none;
+}
+
+.splash-ambient {
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--sage) 11%, transparent) 0%,
+    transparent 68%
+  );
+  opacity: 0;
+  transform: scale(0.8);
+  animation: mirr-splash-ambient 780ms var(--ease-out) forwards;
+}
+
+@keyframes mirr-splash-ambient {
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.splash-logo-in {
+  opacity: 0;
+  transform: translate3d(0, 14px, 0) scale(0.9);
+  animation: mirr-splash-logo 480ms var(--ease-drawer) 40ms forwards;
+}
+
+@keyframes mirr-splash-logo {
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.splash-halo {
+  opacity: 0;
+  transform: scale(0.82);
+  animation: mirr-splash-halo 900ms var(--ease-out) 120ms forwards;
+}
+
+@keyframes mirr-splash-halo {
+  0% {
+    opacity: 0;
+    transform: scale(0.82);
+  }
+  30% {
+    opacity: 0.65;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.65);
+  }
+}
+
+.splash-hairline {
+  transform: scaleX(0);
+  transform-origin: center center;
+  animation: mirr-splash-line 420ms var(--ease-drawer) 170ms forwards;
+}
+
+@keyframes mirr-splash-line {
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.splash-word-sheen {
+  background-image: linear-gradient(
+    110deg,
+    var(--ink) 0%,
+    var(--ink) 40%,
+    color-mix(in srgb, var(--ink) 45%, var(--card)) 50%,
+    var(--ink) 60%,
+    var(--ink) 100%
+  );
+  background-size: 260% 100%;
+  background-position: 120% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation:
+    mirr-word-rise 420ms var(--ease-drawer) 220ms forwards,
+    mirr-glass-sheen 700ms var(--ease-in-out) 380ms forwards;
+}
+
+@keyframes mirr-glass-sheen {
+  from {
+    background-position: 120% 0;
+  }
+  to {
+    background-position: -40% 0;
+  }
+}
+
+.splash-tagline {
+  opacity: 0;
+  transform: translate3d(0, 6px, 0);
+  animation: mirr-rise 380ms var(--ease-out) 320ms forwards;
 }
 
 .paper-card {
@@ -188,11 +345,72 @@
   pointer-events: none;
 }
 
+/* Adaptive light/dark MIRR logo switching with zero flash */
+.mirr-logo-dark {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .mirr-logo-light {
+    display: none;
+  }
+  :root:not([data-theme='light']) .mirr-logo-dark {
+    display: block;
+  }
+}
+
+:root[data-theme='dark'] .mirr-logo-light {
+  display: none;
+}
+
+:root[data-theme='dark'] .mirr-logo-dark {
+  display: block;
+}
+
+/* Origin-aware top-right QuickMenu — crisp solid elevated sheet (no bleed-through) */
+.menu-popover {
+  background-color: var(--card);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    0 18px 42px rgba(20, 26, 23, 0.14),
+    0 4px 12px rgba(20, 26, 23, 0.06);
+  transform-origin: right top;
+  animation: mirr-menu-pop 185ms var(--ease-out) both;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .menu-popover {
+    background-color: var(--card-subtle);
+    border-color: rgba(255, 255, 255, 0.12);
+    box-shadow:
+      0 20px 48px rgba(0, 0, 0, 0.56),
+      0 4px 12px rgba(0, 0, 0, 0.32);
+  }
+}
+
+:root[data-theme='dark'] .menu-popover {
+  background-color: var(--card-subtle);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow:
+    0 20px 48px rgba(0, 0, 0, 0.56),
+    0 4px 12px rgba(0, 0, 0, 0.32);
+}
+
+@keyframes mirr-menu-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 /* Top curved Control-Center shade: retracts up smoothly on open, glides down on Back */
 .top-shade {
   background-color: var(--card);
-  border: 1px solid var(--glass-border);
-  border-top: 0;
+  border-bottom: 1px solid var(--glass-border);
   box-shadow: var(--shadow-shade);
   transform-origin: center top;
   transform: translate3d(0, 0, 0);
@@ -201,6 +419,13 @@
     transform var(--duration-shade-in) var(--ease-drawer),
     opacity 300ms var(--ease-out);
   will-change: transform, opacity;
+}
+
+@media (min-width: 768px) {
+  .top-shade {
+    border-left: 1px solid var(--glass-border);
+    border-right: 1px solid var(--glass-border);
+  }
 }
 
 .top-shade[data-away='true'] {
@@ -757,11 +982,19 @@ details[open] .accordion-icon {
   .page-turn-prev,
   .pin-shake,
   .heading-popover,
+  .menu-popover,
   .glass-popover,
   .toolbar-morph,
   .doodle-drawer-enter,
   .rich-check-box[data-checked='true'],
-  .editor-mode-enter {
+  .editor-mode-enter,
+  .skeleton-block,
+  .splash-ambient,
+  .splash-logo-in,
+  .splash-halo,
+  .splash-hairline,
+  .splash-word-sheen,
+  .splash-tagline {
     animation: mirr-fade-only 200ms ease both !important;
     transform: none !important;
   }

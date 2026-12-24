@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { MirrLogo } from '../../components/MirrLogo';
 import { Sheet } from '../../components/Sheet';
 import { MAX_NAME_LENGTH, validatePreferredName } from '../../services/settings';
 
@@ -46,24 +47,24 @@ export function WelcomeSheet({ open, onComplete, onSkip }: WelcomeSheetProps) {
     >
       <div className="mx-auto flex w-full max-w-[360px] flex-col items-center gap-6 py-4 text-center">
         <div className="flex flex-col items-center">
+          <MirrLogo size={74} className="mb-2" />
           <h1
-            className="font-semibold tracking-[-0.02em]"
-            style={{ fontSize: 'var(--text-lg)', lineHeight: 1.25 }}
+            className="font-serif-display tracking-[-0.02em]"
+            style={{ fontSize: '30px', lineHeight: 1.08, color: 'var(--ink)' }}
           >
-            MIRR
+            Mirr
           </h1>
           <span
-            aria-hidden="true"
-            className="mirror-reflection pointer-events-none -mt-2 select-none font-semibold tracking-[-0.02em]"
-            style={{ fontSize: 'var(--text-lg)', lineHeight: 1.1 }}
+            className="font-medium uppercase tracking-[0.18em]"
+            style={{ fontSize: '10px', color: 'var(--muted)', marginTop: '2px' }}
           >
-            MIRR
+            journal
           </span>
           <p
-            className="font-serif-italic mt-3"
-            style={{ fontSize: 'var(--text-base)', color: 'var(--muted)' }}
+            className="mt-3 font-medium tracking-[0.02em]"
+            style={{ fontSize: 'var(--text-sm)', color: 'var(--muted)' }}
           >
-            Meet yourself on every page.
+            A quiet page, every day.
           </p>
         </div>
 

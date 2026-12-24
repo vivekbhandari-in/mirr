@@ -17,7 +17,7 @@ export function DateStrip({
     <div
       role="group"
       aria-label="This week"
-      className="grid grid-cols-7 gap-1 py-1 text-center sm:gap-2"
+      className="grid grid-cols-7 gap-1 py-0.5 text-center sm:gap-2"
     >
       {days.map((day) => {
         const hasEntry = entryDates.has(day.key);
@@ -32,7 +32,7 @@ export function DateStrip({
             aria-label={`${day.weekdayShort} ${day.dayNumber}${day.isToday ? ', today' : ''}${hasEntry ? ', has entry' : ''}`}
             aria-current={day.isToday ? 'date' : undefined}
             onClick={() => onSelectDate(day.key)}
-            className={`${!isHighlighted && !day.isFuture ? 'ghost-btn' : ''} mx-auto flex min-h-[62px] w-full max-w-[52px] min-w-0 flex-col items-center justify-center gap-1 rounded-[18px] px-0 py-2`}
+            className={`${!isHighlighted && !day.isFuture ? 'ghost-btn' : ''} mx-auto flex min-h-[60px] w-full max-w-[48px] min-w-0 flex-col items-center justify-center gap-1 rounded-[16px] px-0 py-2`}
             style={{
               backgroundColor: isHighlighted ? 'var(--card-subtle)' : 'transparent',
               border: isHighlighted

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FloatingActionPill } from '../components/FloatingActionPill';
+import { HomeSkeleton } from '../components/HomeSkeleton';
+import { StartupSplash } from '../components/StartupSplash';
 import { Toast } from '../components/Toast';
 import { EditorSheet, type EditorMode } from '../features/editor/EditorSheet';
 import { HomeView } from '../features/home/HomeView';
@@ -20,6 +22,12 @@ import { AppLayout } from './layout';
 import type { TabId } from './routes';
 
 const TOAST_DURATION_MS = 2400;
+let splashPlayedThisSession = false;
+
+function shouldShowSplash(): boolean {
+  if (import.meta.env.MODE === 'test') return false;
+  return !splashPlayedThisSession;
+}
 
 function isPastReminderTime(reminderTime: string, now: Date = new Date()): boolean {
   const [hourStr = '20', minuteStr = '00'] = reminderTime.split(':');
@@ -36,8 +44,14 @@ export function App() {
 
   const [editorDate, setEditorDate] = useState<string | null>(null);
   const [editorInitialMode, setEditorInitialMode] = useState<EditorMode>('write');
+  const [showSplash, setShowSplash] = useState<boolean>(() => shouldShowSplash());
   const [isLocked, setIsLocked] = useState(false);
   const [isVeiled, setIsVeiled] = useState(false);
+
+  const handleSplashDone = useCallback(() => {
+    splashPlayedThisSession = true;
+    setShowSplash(false);
+  }, []);
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -120,6 +134,18 @@ export function App() {
     [entries, editorDate],
   );
   const echo = useMemo(() => findEchoEntry(entries, todayKey), [entries, todayKey]);
+
+  const recentEntries = useMemo(() => {
+    const echoDate = echo?.entry.date;
+    return entries
+      .filter(
+        (entry) =>
+          entry.date !== todayKey &&
+          entry.date !== echoDate &&
+          !isEntrySealed(entry, todayKey),
+      )
+      .slice(0, 2);
+  }, [entries, todayKey, echo]);
 
   const browsableDates = useMemo(() => {
     return entries
@@ -272,36 +298,22 @@ export function App() {
   if (!loaded) {
     return (
       <AppLayout>
-        <main
-          aria-label="Loading MIRR"
-          aria-busy="true"
-          className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center"
-        >
-          <span
-            className="font-semibold tracking-[-0.02em]"
-            style={{ fontSize: 'var(--text-lg)', color: 'var(--ink)' }}
-          >
-            MIRR
-          </span>
-          <span
-            aria-hidden="true"
-            data-pulsing="true"
-            className="status-dot h-1.5 w-1.5 rounded-full"
-            style={{ backgroundColor: 'var(--sage)' }}
-          />
-          <span className="sr-only">Loading your journal</span>
-        </main>
+        <HomeSkeleton />
+        {showSplash && <StartupSplash onDone={handleSplashDone} />}
       </AppLayout>
     );
   }
 
   return (
     <AppLayout>
+      {showSplash && <StartupSplash onDone={handleSplashDone} />}
       {settings.paperGrainEnabled && <div aria-hidden="true" className="paper-grain" />}
 
       {activeTab === 'home' && (
         <HomeView
           preferredName={settings.preferredName}
+          theme={settings.theme}
+          isInstalled={installPrompt.isInstalled}
           todayContent={
             todayEntry && !isEntrySealed(todayEntry, todayKey)
               ? todayEntry.content
@@ -329,6 +341,7 @@ export function App() {
               : undefined
           }
           echo={echo}
+          recentEntries={recentEntries}
           entryDates={entryDates}
           away={editorOpen}
           showReminderNudge={showReminderNudge}
@@ -345,8 +358,21 @@ export function App() {
           }
           onOpenCalendar={() => setActiveTab('journal')}
           onOpenSettings={() => setActiveTab('settings')}
+          onChangeTheme={(theme) => void handleUpdateSettings({ theme })}
+          onInstallApp={
+            !installPrompt.isInstalled
+              ? () => {
+                  if (installPrompt.hasNativePrompt) {
+                    void installPrompt.triggerInstall();
+                  } else {
+                    setActiveTab('settings');
+                  }
+                }
+              : undefined
+          }
           onSelectDate={(dateKey) => openEditor(dateKey, 'write')}
           onStartWriting={() => openEditor(todayKey, 'write')}
+          onStartDrawing={() => openEditor(todayKey, 'draw')}
         />
       )}
 

@@ -76,7 +76,7 @@ export function MonthCalendar({
         </button>
       </div>
 
-      <div className="grid grid-cols-7 gap-y-1 text-center">
+      <div className="grid grid-cols-7 gap-1.5 text-center sm:gap-2">
         {WEEKDAY_INITIALS.map((label, idx) => (
           <span
             key={`${label}-${idx}`}
@@ -101,7 +101,7 @@ export function MonthCalendar({
               aria-label={`${cell.day} ${monthLabel}${cell.hasEntry ? ', has entry' : ''}${cell.isToday ? ', today' : ''}`}
               aria-current={cell.isToday ? 'date' : undefined}
               onClick={() => onSelectDate(cell.key)}
-              className={`${!cell.hasEntry && !cell.isFuture ? 'ghost-btn' : ''} mx-auto flex h-11 min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-full border-0 font-normal tabular-nums`}
+              className={`${!cell.hasEntry && !cell.isFuture ? 'ghost-btn' : ''} mx-auto flex h-9 min-h-[36px] w-9 min-w-[36px] items-center justify-center rounded-full border-0 font-normal tabular-nums sm:h-10 sm:min-h-[40px] sm:w-10 sm:min-w-[40px]`}
               style={{
                 backgroundColor: cell.hasEntry ? 'var(--ink)' : 'transparent',
                 color: cell.hasEntry ? 'var(--card)' : 'var(--ink)',

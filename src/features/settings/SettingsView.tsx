@@ -168,7 +168,7 @@ export function SettingsView({
   return (
     <main
       aria-label="Settings"
-      className="no-scrollbar mx-auto flex w-full max-w-[660px] flex-1 flex-col gap-5 overflow-y-auto px-4 pt-3 pb-[112px] sm:px-6 md:pt-5 md:pb-[124px]"
+      className="no-scrollbar mx-auto flex w-full max-w-[660px] flex-1 flex-col gap-5 overflow-y-auto px-5 pt-4 pb-[116px] sm:px-7 md:pt-5 md:pb-[124px]"
     >
       <div style={{ ['--stagger-delay' as string]: '0ms' }} className="stagger-item">
         <TopBar
