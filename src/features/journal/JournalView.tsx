@@ -234,11 +234,8 @@ export function JournalView({
                     setQuery('');
                     setActiveTag(null);
                   }}
-                  className="ghost-btn min-h-[48px] rounded-full border px-6 font-medium"
+                  className="glass-btn ghost-btn min-h-[48px] rounded-full px-6 font-medium"
                   style={{
-                    borderColor: 'var(--line)',
-                    backgroundColor: 'transparent',
-                    color: 'var(--ink)',
                     fontSize: 'var(--text-sm)',
                   }}
                 >
@@ -248,10 +245,8 @@ export function JournalView({
                 <button
                   type="button"
                   onClick={onWriteToday}
-                  className="min-h-[50px] rounded-full border-0 px-7 font-medium"
+                  className="primary-pill-btn min-h-[50px] rounded-full px-7 font-medium"
                   style={{
-                    backgroundColor: 'var(--ink)',
-                    color: 'var(--card)',
                     fontSize: 'var(--text-base)',
                   }}
                 >

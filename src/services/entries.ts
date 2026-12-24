@@ -1,5 +1,10 @@
 import { formatDisplayDate } from './date';
-import { db, type JournalEntry, type MirrDatabase } from './db';
+import {
+  db,
+  type BlockAnnotationRecord,
+  type JournalEntry,
+  type MirrDatabase,
+} from './db';
 
 function generateId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -17,6 +22,7 @@ export interface SaveEntryInput {
   sketchDataUrl?: string | null;
   sketchPosition?: 'top' | 'bottom';
   annotationDataUrl?: string | null;
+  blockAnnotations?: BlockAnnotationRecord[] | null;
 }
 
 export function isEntrySealed(
@@ -110,8 +116,20 @@ export function createEntriesService(database: MirrDatabase = db) {
       }
 
       const hasText = input.content.trim().length > 0;
+      let nextBlockAnnotations = existing?.blockAnnotations;
+      if (!hasText || input.blockAnnotations === null) {
+        nextBlockAnnotations = undefined;
+      } else if (Array.isArray(input.blockAnnotations)) {
+        const nonEmpty = input.blockAnnotations.filter(
+          (rec) => rec.strokes.length > 0 && rec.textSnapshot.trim().length > 0,
+        );
+        nextBlockAnnotations = nonEmpty.length > 0 ? nonEmpty : undefined;
+      }
+
       const hasSketch = Boolean(nextSketchDataUrl);
-      const hasAnnotation = Boolean(nextAnnotationDataUrl);
+      const hasAnnotation =
+        Boolean(nextAnnotationDataUrl) ||
+        Boolean(nextBlockAnnotations && nextBlockAnnotations.length > 0);
 
       // Never store completely empty entries (no text, no sketch, no ink annotation).
       if (!hasText && !hasSketch && !hasAnnotation) {
@@ -138,6 +156,7 @@ export function createEntriesService(database: MirrDatabase = db) {
         sketchDataUrl: nextSketchDataUrl,
         sketchPosition: nextSketchPosition,
         annotationDataUrl: nextAnnotationDataUrl,
+        blockAnnotations: nextBlockAnnotations,
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
       };

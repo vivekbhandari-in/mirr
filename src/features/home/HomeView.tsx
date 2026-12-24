@@ -4,6 +4,7 @@ import { EchoCard } from '../../components/EchoCard';
 import { TopBar } from '../../components/TopBar';
 import { getDailyWhisper } from '../../data/whispers';
 import { formatDisplayDate, getCurrentWeek, getTodayKey } from '../../services/date';
+import type { BlockAnnotationRecord } from '../../services/db';
 import type { EchoItem } from '../../services/echo';
 import { RichPreview } from '../editor/RichPreview';
 
@@ -14,6 +15,7 @@ interface HomeViewProps {
   todaySketchDataUrl?: string;
   todaySketchPosition?: 'top' | 'bottom';
   todayAnnotationDataUrl?: string;
+  todayBlockAnnotations?: readonly BlockAnnotationRecord[];
   echo?: EchoItem | null;
   entryDates?: ReadonlySet<string>;
   away?: boolean;
@@ -38,6 +40,7 @@ export function HomeView({
   todaySketchDataUrl,
   todaySketchPosition = 'top',
   todayAnnotationDataUrl,
+  todayBlockAnnotations,
   echo = null,
   entryDates = EMPTY_DATES,
   away = false,
@@ -73,7 +76,12 @@ export function HomeView({
   const textPreview =
     hasTodayText || todayAnnotationDataUrl ? (
       <div className="relative w-full min-w-0 overflow-hidden">
-        {hasTodayText && <RichPreview content={todayContent} />}
+        {hasTodayText && (
+          <RichPreview
+            content={todayContent}
+            blockAnnotations={todayBlockAnnotations}
+          />
+        )}
         {todayAnnotationDataUrl && (
           <img
             src={todayAnnotationDataUrl}

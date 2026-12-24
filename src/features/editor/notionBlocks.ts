@@ -1,3 +1,5 @@
+import type { BlockInkStroke } from '../../services/db';
+
 /**
  * Lossless bidirectional converter between Notion-style editor blocks
  * and portable Markdown strings stored in JournalEntry.content.
@@ -37,6 +39,7 @@ export interface EditorBlock {
   type: BlockType;
   html: string; // Safe inline HTML only: <strong>, <em>, <u>, <s>, <code>, <mark>, <span data-ink>, <br>
   checked?: boolean;
+  strokes?: BlockInkStroke[]; // Text-anchored circles & highlights locked to this block
 }
 
 let blockCounter = 0;

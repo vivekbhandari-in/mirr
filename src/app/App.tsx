@@ -323,6 +323,11 @@ export function App() {
               ? todayEntry.annotationDataUrl
               : undefined
           }
+          todayBlockAnnotations={
+            todayEntry && !isEntrySealed(todayEntry, todayKey)
+              ? todayEntry.blockAnnotations
+              : undefined
+          }
           echo={echo}
           entryDates={entryDates}
           away={editorOpen}

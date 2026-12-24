@@ -8,6 +8,13 @@ import {
   useRef,
   useState,
 } from 'react';
+import type { BlockAnnotationRecord, BlockInkStroke } from '../../services/db';
+import {
+  attachBlockAnnotations,
+  extractBlockAnnotations,
+  isPointNearStroke,
+} from './blockAnnotations';
+import { BlockStrokeLayer } from './BlockStrokeLayer';
 import {
   blocksToMarkdown,
   createEmptyBlock,
@@ -28,6 +35,11 @@ export type InlineFormatCmd =
   | 'code'
   | 'highlight';
 
+export interface BlockHitTarget {
+  blockId: string;
+  rect: DOMRect;
+}
+
 export interface NotionEditorHandle {
   undo: () => void;
   setBlockType: (type: BlockType) => void;
@@ -37,6 +49,19 @@ export interface NotionEditorHandle {
   focusLast: () => void;
   flushPending: () => void;
   blur: () => void;
+  hitTestBlockAt: (clientX: number, clientY: number) => BlockHitTarget | null;
+  getBlockAnnotations: () => BlockAnnotationRecord[];
+  addStrokeToBlock: (blockId: string, stroke: BlockInkStroke) => void;
+  eraseStrokesAt: (
+    blockId: string,
+    normX: number,
+    normY: number,
+    boxWidth: number,
+    boxHeight: number,
+    radiusPx?: number,
+  ) => boolean;
+  clearAllStrokes: () => void;
+  hasAnyStrokes: () => boolean;
 }
 
 export interface EditorSelectionState {
@@ -49,9 +74,11 @@ export interface EditorSelectionState {
 interface NotionEditorProps {
   sessionKey: string;
   initialMarkdown: string;
+  initialBlockAnnotations?: readonly BlockAnnotationRecord[];
   placeholder: string;
   arrangeMode?: boolean;
   onChangeMarkdown: (markdown: string) => void;
+  onBlockAnnotationsChange?: (records: BlockAnnotationRecord[]) => void;
   onSelectionStateChange?: (state: EditorSelectionState) => void;
 }
 
@@ -233,32 +260,37 @@ const EditableBlock = memo(function EditableBlock({
   const placeholderText = block.type === 'p' ? fallbackPlaceholder : meta.placeholder;
 
   const editable = (
-    <div
-      ref={(node) => {
-        elRef.current = node;
-        registerEl(block.id, node);
-      }}
-      contentEditable
-      suppressContentEditableWarning
-      role="textbox"
-      aria-multiline="true"
-      aria-label={block.type === 'p' ? 'Journal text' : `${block.type} block`}
-      data-placeholder={showPlaceholder ? placeholderText : ''}
-      onFocus={() => onFocus(block.id)}
-      onCompositionStart={onCompositionStart}
-      onCompositionEnd={(event) => {
-        lastHtmlRef.current = event.currentTarget.innerHTML;
-        onCompositionEnd(block.id, event.currentTarget);
-      }}
-      onInput={(event) => {
-        lastHtmlRef.current = event.currentTarget.innerHTML;
-        onInput(block.id, event.currentTarget);
-      }}
-      onKeyDown={(event) => onKeyDown(block.id, event)}
-      onPaste={(event) => onPaste(block.id, event)}
-      className={`notion-editable min-w-0 flex-1 break-words outline-none ${meta.className}`}
-      style={meta.style}
-    />
+    <div className="relative min-w-0 flex-1">
+      <div
+        ref={(node) => {
+          elRef.current = node;
+          registerEl(block.id, node);
+        }}
+        contentEditable
+        suppressContentEditableWarning
+        role="textbox"
+        aria-multiline="true"
+        aria-label={block.type === 'p' ? 'Journal text' : `${block.type} block`}
+        data-placeholder={showPlaceholder ? placeholderText : ''}
+        onFocus={() => onFocus(block.id)}
+        onCompositionStart={onCompositionStart}
+        onCompositionEnd={(event) => {
+          lastHtmlRef.current = event.currentTarget.innerHTML;
+          onCompositionEnd(block.id, event.currentTarget);
+        }}
+        onInput={(event) => {
+          lastHtmlRef.current = event.currentTarget.innerHTML;
+          onInput(block.id, event.currentTarget);
+        }}
+        onKeyDown={(event) => onKeyDown(block.id, event)}
+        onPaste={(event) => onPaste(block.id, event)}
+        className={`notion-editable w-full break-words outline-none ${meta.className}`}
+        style={meta.style}
+      />
+      {block.strokes && block.strokes.length > 0 && (
+        <BlockStrokeLayer strokes={block.strokes} />
+      )}
+    </div>
   );
 
   let inner: React.ReactNode = editable;
@@ -409,15 +441,17 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
     {
       sessionKey,
       initialMarkdown,
+      initialBlockAnnotations,
       placeholder,
       arrangeMode = false,
       onChangeMarkdown,
+      onBlockAnnotationsChange,
       onSelectionStateChange,
     },
     ref,
   ) {
     const [blocks, setBlocks] = useState<EditorBlock[]>(() =>
-      markdownToBlocks(initialMarkdown),
+      attachBlockAnnotations(markdownToBlocks(initialMarkdown), initialBlockAnnotations),
     );
     const [activeId, setActiveId] = useState<string | null>(null);
     const [hasSelection, setHasSelection] = useState(false);
@@ -443,6 +477,7 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
     const emitTimerRef = useRef<number | null>(null);
     const emitDirtyRef = useRef(false);
     const onChangeMarkdownRef = useRef(onChangeMarkdown);
+    const onBlockAnnotationsChangeRef = useRef(onBlockAnnotationsChange);
     const onSelectionStateChangeRef = useRef(onSelectionStateChange);
     const lastEmittedSelectionRef = useRef<EditorSelectionState | null>(null);
     const dragRef = useRef<{
@@ -455,7 +490,12 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
     // blocksRef is the live single source of truth; do NOT overwrite it from
     // potentially stale React state during renders!
     onChangeMarkdownRef.current = onChangeMarkdown;
+    onBlockAnnotationsChangeRef.current = onBlockAnnotationsChange;
     onSelectionStateChangeRef.current = onSelectionStateChange;
+
+    const notifyAnnotations = useCallback((nextBlocks: readonly EditorBlock[]) => {
+      onBlockAnnotationsChangeRef.current?.(extractBlockAnnotations(nextBlocks));
+    }, []);
 
     const emitMarkdownNow = useCallback(() => {
       if (emitTimerRef.current !== null) {
@@ -547,7 +587,10 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
           emitTimerRef.current = null;
         }
         emitDirtyRef.current = false;
-        const next = markdownToBlocks(initialMarkdown);
+        const next = attachBlockAnnotations(
+          markdownToBlocks(initialMarkdown),
+          initialBlockAnnotations,
+        );
         blocksRef.current = next;
         undoStackRef.current = [];
         lastTypingUndoAtRef.current = 0;
@@ -556,7 +599,7 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
         setActiveId(next[0]?.id ?? null);
         setHasSelection(false);
       }
-    }, [sessionKey, initialMarkdown]);
+    }, [sessionKey, initialMarkdown, initialBlockAnnotations]);
 
     useEffect(() => {
       const focusId = pendingFocusIdRef.current;
@@ -583,7 +626,10 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
         return;
       }
       lastTypingUndoAtRef.current = coalesce ? now : 0;
-      const cloned = snapshot.map((b) => ({ ...b }));
+      const cloned = snapshot.map((b) => ({
+        ...b,
+        strokes: b.strokes?.map((s) => ({ ...s, points: [...s.points] })),
+      }));
       const nextStack = undoStackRef.current.slice(-24);
       nextStack.push(cloned);
       undoStackRef.current = nextStack;
@@ -604,8 +650,9 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
         blocksRef.current = safe;
         setBlocks(safe);
         onChangeMarkdownRef.current(blocksToMarkdown(safe));
+        notifyAnnotations(safe);
       },
-      [pushUndoSnapshot],
+      [pushUndoSnapshot, notifyAnnotations],
     );
 
     const handleUndo = useCallback(() => {
@@ -623,7 +670,8 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
       blocksRef.current = previous;
       setBlocks(previous);
       onChangeMarkdownRef.current(blocksToMarkdown(previous));
-    }, []);
+      notifyAnnotations(previous);
+    }, [notifyAnnotations]);
 
     const handleBlockFocus = useCallback((id: string) => {
       setActiveId((prev) => (prev === id ? prev : id));
@@ -751,19 +799,26 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
         const wasEmpty = isHtmlEmpty(block.html);
         const cleanHtml = sanitizeInlineHtml(el.innerHTML);
         const nowEmpty = isHtmlEmpty(cleanHtml);
+        const hadStrokes = Boolean(block.strokes && block.strokes.length > 0);
         pushUndoSnapshot(current, true);
         const next = [...current];
-        next[idx] = { ...block, html: cleanHtml };
+        // When a line's text is deleted/emptied, automatically remove its circle/highlight strokes!
+        next[idx] = {
+          ...block,
+          html: cleanHtml,
+          strokes: nowEmpty ? undefined : block.strokes,
+        };
         blocksRef.current = next;
 
-        // Avoid re-rendering React on every keystroke while typing inside a block.
-        // Only trigger setBlocks when placeholder visibility flips (empty <-> non-empty).
-        if (wasEmpty !== nowEmpty) {
+        if (wasEmpty !== nowEmpty || (nowEmpty && hadStrokes)) {
           setBlocks(next);
+          if (nowEmpty && hadStrokes) {
+            notifyAnnotations(next);
+          }
         }
         scheduleMarkdownEmit();
       },
-      [commitBlocks, pushUndoSnapshot, scheduleMarkdownEmit],
+      [commitBlocks, pushUndoSnapshot, scheduleMarkdownEmit, notifyAnnotations],
     );
 
     const handleCompositionStart = useCallback(() => {
@@ -1069,6 +1124,98 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
       setIsFocused(false);
     }, [emitMarkdownNow]);
 
+    const hitTestBlockAt = useCallback((clientX: number, clientY: number): BlockHitTarget | null => {
+      let closest: { blockId: string; rect: DOMRect; dist: number } | null = null;
+      for (const block of blocksRef.current) {
+        if (block.type === 'divider') continue;
+        if (isHtmlEmpty(block.html)) continue;
+        const el = blockElsRef.current.get(block.id);
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) continue;
+        const withinX = clientX >= rect.left - 16 && clientX <= rect.right + 16;
+        const withinY = clientY >= rect.top - 10 && clientY <= rect.bottom + 10;
+        if (withinX && withinY) {
+          return { blockId: block.id, rect };
+        }
+        const dy = clientY < rect.top ? rect.top - clientY : clientY > rect.bottom ? clientY - rect.bottom : 0;
+        if (dy <= 32 && (!closest || dy < closest.dist)) {
+          closest = { blockId: block.id, rect, dist: dy };
+        }
+      }
+      return closest ? { blockId: closest.blockId, rect: closest.rect } : null;
+    }, []);
+
+    const getBlockAnnotations = useCallback(
+      () => extractBlockAnnotations(blocksRef.current),
+      [],
+    );
+
+    const addStrokeToBlock = useCallback(
+      (blockId: string, stroke: BlockInkStroke) => {
+        const current = blocksRef.current;
+        const idx = current.findIndex((b) => b.id === blockId);
+        if (idx === -1) return;
+        const block = current[idx]!;
+        if (block.type === 'divider' || isHtmlEmpty(block.html)) return;
+        pushUndoSnapshot(current, false);
+        const next = [...current];
+        next[idx] = {
+          ...block,
+          strokes: [...(block.strokes ?? []), stroke],
+        };
+        blocksRef.current = next;
+        setBlocks(next);
+        notifyAnnotations(next);
+      },
+      [pushUndoSnapshot, notifyAnnotations],
+    );
+
+    const eraseStrokesAt = useCallback(
+      (
+        blockId: string,
+        normX: number,
+        normY: number,
+        boxWidth: number,
+        boxHeight: number,
+        radiusPx = 20,
+      ): boolean => {
+        const current = blocksRef.current;
+        const idx = current.findIndex((b) => b.id === blockId);
+        if (idx === -1) return false;
+        const block = current[idx]!;
+        if (!block.strokes || block.strokes.length === 0) return false;
+        const kept = block.strokes.filter(
+          (stroke) => !isPointNearStroke(stroke, normX, normY, boxWidth, boxHeight, radiusPx),
+        );
+        if (kept.length === block.strokes.length) return false;
+        pushUndoSnapshot(current, false);
+        const next = [...current];
+        next[idx] = { ...block, strokes: kept.length > 0 ? kept : undefined };
+        blocksRef.current = next;
+        setBlocks(next);
+        notifyAnnotations(next);
+        return true;
+      },
+      [pushUndoSnapshot, notifyAnnotations],
+    );
+
+    const clearAllStrokes = useCallback(() => {
+      const current = blocksRef.current;
+      const any = current.some((b) => b.strokes && b.strokes.length > 0);
+      if (!any) return;
+      pushUndoSnapshot(current, false);
+      const next = current.map((b) => (b.strokes ? { ...b, strokes: undefined } : b));
+      blocksRef.current = next;
+      setBlocks(next);
+      notifyAnnotations(next);
+    }, [pushUndoSnapshot, notifyAnnotations]);
+
+    const hasAnyStrokes = useCallback(
+      () => blocksRef.current.some((b) => b.strokes && b.strokes.length > 0),
+      [],
+    );
+
     useImperativeHandle(
       ref,
       () => ({
@@ -1080,6 +1227,12 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
         focusLast: focusLastBlock,
         flushPending: emitMarkdownNow,
         blur: blurEditor,
+        hitTestBlockAt,
+        getBlockAnnotations,
+        addStrokeToBlock,
+        eraseStrokesAt,
+        clearAllStrokes,
+        hasAnyStrokes,
       }),
       [
         handleUndo,
@@ -1090,6 +1243,12 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
         focusLastBlock,
         emitMarkdownNow,
         blurEditor,
+        hitTestBlockAt,
+        getBlockAnnotations,
+        addStrokeToBlock,
+        eraseStrokesAt,
+        clearAllStrokes,
+        hasAnyStrokes,
       ],
     );
 

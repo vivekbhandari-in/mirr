@@ -1,9 +1,13 @@
 import { Check, PenTool } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
+import type { BlockAnnotationRecord } from '../../services/db';
+import { buildLineAnnotationMap } from './blockAnnotations';
+import { BlockStrokeLayer } from './BlockStrokeLayer';
 
 interface RichPreviewProps {
   content: string;
   sketchDataUrl?: string;
+  blockAnnotations?: readonly BlockAnnotationRecord[];
   onToggleCheckbox?: (lineIndex: number) => void;
   onEditSketch?: () => void;
   onSwitchToWrite?: () => void;
@@ -85,12 +89,17 @@ function renderInline(text: string): ReactNode[] {
 export function RichPreview({
   content,
   sketchDataUrl,
+  blockAnnotations,
   onToggleCheckbox,
   onEditSketch,
   onSwitchToWrite,
 }: RichPreviewProps) {
   const hasText = content.trim().length > 0;
-  const lines = content.split('\n');
+  const lines = useMemo(() => content.split('\n'), [content]);
+  const lineAnnotations = useMemo(
+    () => buildLineAnnotationMap(lines, blockAnnotations),
+    [lines, blockAnnotations],
+  );
 
   if (!hasText && !sketchDataUrl) {
     return (
@@ -138,6 +147,7 @@ export function RichPreview({
               );
             }
 
+            const lineStrokes = lineAnnotations.get(index);
             const headingMatch = /^(#{1,4})\s+(.*)$/.exec(line);
             if (headingMatch) {
               const level = (headingMatch[1] ?? '#').length;
@@ -146,7 +156,7 @@ export function RichPreview({
                 return (
                   <h1
                     key={`h1-${index}`}
-                    className="border-b pb-2 font-semibold tracking-[-0.025em]"
+                    className="relative border-b pb-2 font-semibold tracking-[-0.025em]"
                     style={{
                       fontSize: '26px',
                       lineHeight: 1.25,
@@ -155,6 +165,7 @@ export function RichPreview({
                     }}
                   >
                     {renderInline(text)}
+                    {lineStrokes && <BlockStrokeLayer strokes={lineStrokes} />}
                   </h1>
                 );
               }
@@ -162,7 +173,7 @@ export function RichPreview({
                 return (
                   <h2
                     key={`h2-${index}`}
-                    className="pt-2 font-semibold tracking-[-0.02em]"
+                    className="relative pt-2 font-semibold tracking-[-0.02em]"
                     style={{
                       fontSize: '22px',
                       lineHeight: 1.3,
@@ -170,6 +181,7 @@ export function RichPreview({
                     }}
                   >
                     {renderInline(text)}
+                    {lineStrokes && <BlockStrokeLayer strokes={lineStrokes} />}
                   </h2>
                 );
               }
@@ -177,7 +189,7 @@ export function RichPreview({
                 return (
                   <h3
                     key={`h3-${index}`}
-                    className="pt-1 font-semibold tracking-[-0.01em]"
+                    className="relative pt-1 font-semibold tracking-[-0.01em]"
                     style={{
                       fontSize: '18px',
                       lineHeight: 1.35,
@@ -185,13 +197,14 @@ export function RichPreview({
                     }}
                   >
                     {renderInline(text)}
+                    {lineStrokes && <BlockStrokeLayer strokes={lineStrokes} />}
                   </h3>
                 );
               }
               return (
                 <h4
                   key={`h4-${index}`}
-                  className="pt-1 font-medium uppercase tracking-[0.06em]"
+                  className="relative pt-1 font-medium uppercase tracking-[0.06em]"
                   style={{
                     fontSize: 'var(--text-sm)',
                     lineHeight: 1.4,
@@ -199,6 +212,7 @@ export function RichPreview({
                   }}
                 >
                   {renderInline(text)}
+                  {lineStrokes && <BlockStrokeLayer strokes={lineStrokes} />}
                 </h4>
               );
             }
@@ -229,7 +243,7 @@ export function RichPreview({
                     {checked && <Check size={13} strokeWidth={2.5} />}
                   </span>
                   <span
-                    className={checked ? 'line-through opacity-55' : ''}
+                    className={`relative ${checked ? 'line-through opacity-55' : ''}`}
                     style={{
                       fontSize: 'var(--text-base)',
                       lineHeight: 1.6,
@@ -238,6 +252,7 @@ export function RichPreview({
                     }}
                   >
                     {renderInline(text)}
+                    {lineStrokes && <BlockStrokeLayer strokes={lineStrokes} />}
                   </span>
                 </button>
               );
@@ -256,7 +271,10 @@ export function RichPreview({
                     className="mt-[11px] h-1.5 w-1.5 flex-none rounded-full"
                     style={{ backgroundColor: 'var(--pen-blue)' }}
                   />
-                  <span>{renderInline(bulletMatch[1] ?? '')}</span>
+                  <span className="relative">
+                    {renderInline(bulletMatch[1] ?? '')}
+                    {lineStrokes && <BlockStrokeLayer strokes={lineStrokes} />}
+                  </span>
                 </div>
               );
             }
@@ -266,7 +284,7 @@ export function RichPreview({
               return (
                 <blockquote
                   key={`qt-${index}`}
-                  className="font-serif-italic border-l-2 pl-4"
+                  className="font-serif-italic relative border-l-2 pl-4"
                   style={{
                     borderColor: 'var(--sage)',
                     fontSize: 'var(--text-base)',
@@ -275,6 +293,7 @@ export function RichPreview({
                   }}
                 >
                   {renderInline(quoteMatch[1] ?? '')}
+                  {lineStrokes && <BlockStrokeLayer strokes={lineStrokes} />}
                 </blockquote>
               );
             }
@@ -282,7 +301,7 @@ export function RichPreview({
             return (
               <p
                 key={`p-${index}`}
-                className="break-words"
+                className="relative break-words"
                 style={{
                   fontSize: 'var(--text-base)',
                   lineHeight: 1.8,
@@ -290,6 +309,7 @@ export function RichPreview({
                 }}
               >
                 {renderInline(line)}
+                {lineStrokes && <BlockStrokeLayer strokes={lineStrokes} />}
               </p>
             );
           })}

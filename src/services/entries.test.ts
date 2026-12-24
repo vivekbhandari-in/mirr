@@ -172,4 +172,39 @@ describe('entries service', () => {
     expect(cleared).toBeNull();
     expect(await service.getEntryByDate('2026-12-24')).toBeUndefined();
   });
+
+  it('stores text-anchored blockAnnotations and prunes them when content is cleared', async () => {
+    const saved = await service.saveEntry({
+      date: '2026-12-24',
+      content: 'Circle me',
+      blockAnnotations: [
+        {
+          blockIndex: 0,
+          textSnapshot: 'Circle me',
+          strokes: [
+            {
+              id: 's1',
+              tool: 'pen',
+              color: '#2f54c4',
+              width: 2.6,
+              alpha: 0.96,
+              points: [
+                { x: 0.1, y: 0.2 },
+                { x: 0.6, y: 0.8 },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(saved?.blockAnnotations).toHaveLength(1);
+
+    const cleared = await service.saveEntry({
+      date: '2026-12-24',
+      content: '',
+      blockAnnotations: saved?.blockAnnotations,
+    });
+    expect(cleared).toBeNull();
+    expect(await service.getEntryByDate('2026-12-24')).toBeUndefined();
+  });
 });

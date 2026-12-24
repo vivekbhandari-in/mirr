@@ -2,6 +2,26 @@ import Dexie, { type Table } from 'dexie';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 
+export interface NormalizedPoint {
+  x: number; // 0..1 relative to the anchored block's text box width
+  y: number; // 0..1 relative to the anchored block's text box height
+}
+
+export interface BlockInkStroke {
+  id: string;
+  tool: 'pen' | 'highlighter';
+  color: string;
+  width: number;
+  alpha: number;
+  points: NormalizedPoint[];
+}
+
+export interface BlockAnnotationRecord {
+  blockIndex: number; // 0-based line index in entry.content
+  textSnapshot: string; // trimmed line text for resilient matching & empty-line pruning
+  strokes: BlockInkStroke[];
+}
+
 export interface JournalEntry {
   id: string;
   date: string; // YYYY-MM-DD (local calendar date)
@@ -11,7 +31,8 @@ export interface JournalEntry {
   sealedUntil?: string; // YYYY-MM-DD (optional Time Capsule seal date)
   sketchDataUrl?: string; // Optional transparent PNG freehand sketch
   sketchPosition?: 'top' | 'bottom'; // Position of doodle relative to written text
-  annotationDataUrl?: string; // Optional transparent PNG ink/highlight drawn directly over text
+  annotationDataUrl?: string; // Legacy full-page PNG ink layer (read-only fallback)
+  blockAnnotations?: BlockAnnotationRecord[]; // Text-anchored vector highlights & circles
   createdAt: number;
   updatedAt: number;
 }

@@ -13,7 +13,7 @@ import { TagBar } from '../../components/TagBar';
 import { getPromptById, JOURNAL_PROMPTS } from '../../data/prompts';
 import { getDailyWhisper } from '../../data/whispers';
 import { addDaysToKey, formatDisplayDate, getTodayKey } from '../../services/date';
-import type { JournalEntry } from '../../services/db';
+import type { BlockAnnotationRecord, JournalEntry } from '../../services/db';
 import type { SaveEntryInput } from '../../services/entries';
 import { AnnotationOverlay } from './AnnotationOverlay';
 import { KeyboardGlassBar } from './KeyboardGlassBar';
@@ -70,6 +70,9 @@ export function EditorSheet({
   const [annotationDataUrl, setAnnotationDataUrl] = useState<string | null>(
     initialEntry?.annotationDataUrl ?? null,
   );
+  const [hasBlockStrokes, setHasBlockStrokes] = useState<boolean>(
+    Boolean(initialEntry?.blockAnnotations && initialEntry.blockAnnotations.length > 0),
+  );
   const [sketchPosition, setSketchPosition] = useState<'top' | 'bottom'>(
     initialEntry?.sketchPosition ?? 'top',
   );
@@ -92,6 +95,9 @@ export function EditorSheet({
   const sealedUntilRef = useRef<string | null>(initialEntry?.sealedUntil ?? null);
   const sketchRef = useRef<string | null>(initialEntry?.sketchDataUrl ?? null);
   const annotationRef = useRef<string | null>(initialEntry?.annotationDataUrl ?? null);
+  const blockAnnotationsRef = useRef<BlockAnnotationRecord[]>(
+    initialEntry?.blockAnnotations ?? [],
+  );
   const sketchPositionRef = useRef<'top' | 'bottom'>(initialEntry?.sketchPosition ?? 'top');
   const tagsRef = useRef<string[]>(initialEntry?.tags ?? []);
   const contentRef = useRef<string>(initialEntry?.content ?? '');
@@ -120,6 +126,8 @@ export function EditorSheet({
         tags: tagsRef.current,
         sealedUntil: sealedUntilRef.current,
         sketchPosition: sketchPositionRef.current,
+        blockAnnotations:
+          blockAnnotationsRef.current.length > 0 ? blockAnnotationsRef.current : null,
       }),
     onSaved: (saved) => {
       lastSavedRef.current = saved;
@@ -152,6 +160,7 @@ export function EditorSheet({
     const nextSeal = initialEntry?.sealedUntil ?? null;
     const nextSketch = initialEntry?.sketchDataUrl ?? null;
     const nextAnnotation = initialEntry?.annotationDataUrl ?? null;
+    const nextBlockAnnotations = initialEntry?.blockAnnotations ?? [];
     const nextPos = initialEntry?.sketchPosition ?? 'top';
 
     setTags(nextTags);
@@ -162,6 +171,8 @@ export function EditorSheet({
     sketchRef.current = nextSketch;
     setAnnotationDataUrl(nextAnnotation);
     annotationRef.current = nextAnnotation;
+    blockAnnotationsRef.current = nextBlockAnnotations;
+    setHasBlockStrokes(nextBlockAnnotations.length > 0);
     setSketchPosition(nextPos);
     sketchPositionRef.current = nextPos;
     contentRef.current = initialEntry?.content ?? '';
@@ -207,6 +218,7 @@ export function EditorSheet({
     sketchDataUrl?: string | null;
     sketchPosition?: 'top' | 'bottom';
     annotationDataUrl?: string | null;
+    blockAnnotations?: BlockAnnotationRecord[] | null;
   }) => {
     if (!date) return;
     const nextTags = patch.tags !== undefined ? patch.tags : tagsRef.current;
@@ -218,6 +230,12 @@ export function EditorSheet({
       patch.annotationDataUrl !== undefined
         ? patch.annotationDataUrl
         : annotationRef.current;
+    const nextBlockAnnotations =
+      patch.blockAnnotations !== undefined
+        ? patch.blockAnnotations
+        : blockAnnotationsRef.current.length > 0
+          ? blockAnnotationsRef.current
+          : null;
     const nextPos =
       patch.sketchPosition !== undefined ? patch.sketchPosition : sketchPositionRef.current;
 
@@ -230,6 +248,7 @@ export function EditorSheet({
       sketchDataUrl: nextSketch,
       sketchPosition: nextPos,
       annotationDataUrl: nextAnnotation,
+      blockAnnotations: nextBlockAnnotations,
     });
     setHasExistingEntry(Boolean(saved));
     onEntrySaved(saved, date);
@@ -241,11 +260,17 @@ export function EditorSheet({
     void persistMeta({ sketchDataUrl: nextDataUrl });
   };
 
-  const handleAnnotationChange = (nextDataUrl: string | null) => {
-    setAnnotationDataUrl(nextDataUrl);
-    annotationRef.current = nextDataUrl;
-    void persistMeta({ annotationDataUrl: nextDataUrl });
-  };
+  const handleBlockAnnotationsChange = useCallback(
+    (records: BlockAnnotationRecord[]) => {
+      blockAnnotationsRef.current = records;
+      setHasBlockStrokes(records.length > 0);
+      void persistMeta({
+        blockAnnotations: records.length > 0 ? records : null,
+      });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [date],
+  );
 
   const handleTagsChange = (nextTags: string[]) => {
     setTags(nextTags);
@@ -353,6 +378,8 @@ export function EditorSheet({
     sketchRef.current = null;
     setAnnotationDataUrl(null);
     annotationRef.current = null;
+    blockAnnotationsRef.current = [];
+    setHasBlockStrokes(false);
     setTags([]);
     tagsRef.current = [];
     setAnnotateOpen(false);
@@ -361,7 +388,10 @@ export function EditorSheet({
 
   const activePrompt = getPromptById(autosave.promptId);
   const hasAnyContent =
-    autosave.hasContent || Boolean(sketchDataUrl) || Boolean(annotationDataUrl);
+    autosave.hasContent ||
+    Boolean(sketchDataUrl) ||
+    Boolean(annotationDataUrl) ||
+    hasBlockStrokes;
 
   const handleEditorMarkdownChange = useCallback(
     (nextMd: string) => {
@@ -754,16 +784,30 @@ export function EditorSheet({
                   key={`notion-${sessionId}-${date ?? ''}`}
                   sessionKey={`notion-${sessionId}-${date ?? ''}`}
                   initialMarkdown={contentRef.current}
+                  initialBlockAnnotations={blockAnnotationsRef.current}
                   placeholder={placeholderText}
                   arrangeMode={arrangeMode}
                   onChangeMarkdown={handleEditorMarkdownChange}
+                  onBlockAnnotationsChange={handleBlockAnnotationsChange}
                   onSelectionStateChange={setSelectionState}
                 />
                 <AnnotationOverlay
                   active={annotateOpen}
                   headerTitle={displayDate}
-                  initialDataUrl={annotationDataUrl ?? undefined}
-                  onChange={handleAnnotationChange}
+                  legacyDataUrl={annotationDataUrl ?? undefined}
+                  hasAnyStrokes={hasBlockStrokes}
+                  canUndo={selectionState.canUndo}
+                  hitTestBlockAt={(cx, cy) =>
+                    editorRef.current?.hitTestBlockAt(cx, cy) ?? null
+                  }
+                  onCommitStroke={(blockId, stroke) =>
+                    editorRef.current?.addStrokeToBlock(blockId, stroke)
+                  }
+                  onEraseAt={(blockId, nx, ny, bw, bh) =>
+                    editorRef.current?.eraseStrokesAt(blockId, nx, ny, bw, bh) ?? false
+                  }
+                  onClearAll={() => editorRef.current?.clearAllStrokes()}
+                  onUndo={() => editorRef.current?.undo()}
                   onDone={() => setAnnotateOpen(false)}
                 />
               </div>

@@ -51,11 +51,12 @@ export function ConfirmDialog({
       onClose={() => {
         if (open) onCancel();
       }}
-      className="confirm-dialog m-auto mb-5 w-[min(420px,calc(100%-32px))] rounded-[24px] border-0 p-6 md:mb-auto"
+      className="confirm-dialog m-auto mb-5 w-[min(420px,calc(100%-32px))] rounded-[24px] border p-6 md:mb-auto"
       style={{
         backgroundColor: 'var(--card)',
+        borderColor: 'var(--glass-border)',
         color: 'var(--ink)',
-        boxShadow: 'var(--shadow-nav)',
+        boxShadow: 'var(--glass-rim), var(--shadow-nav)',
       }}
     >
       <p
@@ -71,25 +72,16 @@ export function ConfirmDialog({
         <button
           type="button"
           onClick={onCancel}
-          className="rounded-full border px-5 font-medium"
-          style={{
-            borderColor: 'var(--line)',
-            color: 'var(--ink)',
-            backgroundColor: 'transparent',
-            fontSize: 'var(--text-sm)',
-          }}
+          className="glass-btn ghost-btn rounded-full px-5 font-medium"
+          style={{ fontSize: 'var(--text-sm)' }}
         >
           {cancelLabel}
         </button>
         <button
           type="button"
           onClick={onConfirm}
-          className="rounded-full border-0 px-6 font-medium"
-          style={{
-            backgroundColor: 'var(--ink)',
-            color: 'var(--bg)',
-            fontSize: 'var(--text-sm)',
-          }}
+          className="primary-pill-btn rounded-full px-6 font-medium"
+          style={{ fontSize: 'var(--text-sm)' }}
         >
           {confirmLabel}
         </button>

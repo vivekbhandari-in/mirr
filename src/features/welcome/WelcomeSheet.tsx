@@ -154,12 +154,8 @@ export function WelcomeSheet({ open, onComplete, onSkip }: WelcomeSheetProps) {
           <button
             type="button"
             onClick={handleSubmit}
-            className="min-h-[54px] w-full rounded-full border-0 px-6 font-medium"
-            style={{
-              backgroundColor: 'var(--ink)',
-              color: 'var(--bg)',
-              fontSize: 'var(--text-base)',
-            }}
+            className="primary-pill-btn min-h-[54px] w-full rounded-full px-6 font-medium"
+            style={{ fontSize: 'var(--text-base)' }}
           >
             Start journaling
           </button>

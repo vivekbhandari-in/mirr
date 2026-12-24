@@ -490,14 +490,15 @@ export function SketchPad({
         />
       </div>
 
-      {/* Compact minimal drawing pill */}
+      {/* Compact minimal glassy drawing pill */}
       <div
         role="toolbar"
         aria-label="Drawing tools"
-        className="flex flex-wrap items-center justify-between gap-1.5 rounded-[14px] border px-2 py-1"
+        className="flex flex-wrap items-center justify-between gap-1.5 rounded-[18px] border px-2 py-1"
         style={{
-          borderColor: 'var(--line)',
-          backgroundColor: 'var(--card-subtle)',
+          borderColor: 'var(--glass-border)',
+          backgroundColor: 'var(--card)',
+          boxShadow: 'var(--glass-rim), var(--shadow-soft)',
         }}
       >
         <div className="flex flex-wrap items-center gap-0.5">

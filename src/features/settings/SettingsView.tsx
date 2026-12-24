@@ -332,10 +332,8 @@ export function SettingsView({
         <button
           type="button"
           onClick={handleDownloadReminderIcs}
-          className="ghost-btn mt-1 flex min-h-[48px] w-full items-center justify-between rounded-[16px] border px-4"
+          className="glass-btn ghost-btn mt-1 flex min-h-[48px] w-full items-center justify-between rounded-[16px] px-4"
           style={{
-            borderColor: 'var(--line)',
-            backgroundColor: 'transparent',
             fontSize: 'var(--text-sm)',
           }}
         >
@@ -359,12 +357,8 @@ export function SettingsView({
           <button
             type="button"
             onClick={handleExportMarkdown}
-            className="ghost-btn flex min-h-[48px] items-center justify-center gap-2 rounded-full border px-4"
-            style={{
-              borderColor: 'var(--line)',
-              backgroundColor: 'transparent',
-              fontSize: 'var(--text-sm)',
-            }}
+            className="glass-btn ghost-btn flex min-h-[48px] items-center justify-center gap-2 rounded-full px-4"
+            style={{ fontSize: 'var(--text-sm)' }}
           >
             <FileText size={16} strokeWidth={1.75} aria-hidden="true" />
             <span>Download Markdown</span>
@@ -372,12 +366,8 @@ export function SettingsView({
           <button
             type="button"
             onClick={handleExportJson}
-            className="ghost-btn flex min-h-[48px] items-center justify-center gap-2 rounded-full border px-4"
-            style={{
-              borderColor: 'var(--line)',
-              backgroundColor: 'transparent',
-              fontSize: 'var(--text-sm)',
-            }}
+            className="glass-btn ghost-btn flex min-h-[48px] items-center justify-center gap-2 rounded-full px-4"
+            style={{ fontSize: 'var(--text-sm)' }}
           >
             <FileJson size={16} strokeWidth={1.75} aria-hidden="true" />
             <span>Download JSON</span>
@@ -419,12 +409,8 @@ export function SettingsView({
                 setInstallHelpOpen((prev) => !prev);
               }
             }}
-            className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full border-0 px-5 font-medium"
-            style={{
-              backgroundColor: 'var(--ink)',
-              color: 'var(--card)',
-              fontSize: 'var(--text-sm)',
-            }}
+            className="primary-pill-btn flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-5 font-medium"
+            style={{ fontSize: 'var(--text-sm)' }}
           >
             <Download size={16} strokeWidth={1.8} aria-hidden="true" />
             <span>
@@ -519,13 +505,8 @@ export function SettingsView({
                 <button
                   type="button"
                   onClick={() => setPinSetupOpen(true)}
-                  className="ghost-btn min-h-[48px] rounded-full border px-4"
-                  style={{
-                    borderColor: 'var(--line)',
-                    backgroundColor: 'transparent',
-                    color: 'var(--ink)',
-                    fontSize: 'var(--text-sm)',
-                  }}
+                  className="glass-btn ghost-btn min-h-[48px] rounded-full px-4"
+                  style={{ fontSize: 'var(--text-sm)' }}
                 >
                   {settings.passcodeHash ? 'Change' : 'Set passcode'}
                 </button>
@@ -573,11 +554,8 @@ export function SettingsView({
                 type="button"
                 disabled={checkingUpdates}
                 onClick={() => void handleCheckUpdates()}
-                className="ghost-btn flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full border px-5 font-medium"
+                className="glass-btn ghost-btn flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-5 font-medium"
                 style={{
-                  borderColor: 'var(--line)',
-                  backgroundColor: 'transparent',
-                  color: 'var(--ink)',
                   fontSize: 'var(--text-sm)',
                   opacity: checkingUpdates ? 0.6 : 1,
                 }}
@@ -594,13 +572,8 @@ export function SettingsView({
             <button
               type="button"
               onClick={() => setConfirmWipeOpen(true)}
-              className="ghost-btn flex min-h-[48px] w-full items-center justify-center rounded-full border px-5 font-medium"
-              style={{
-                borderColor: 'var(--line)',
-                backgroundColor: 'transparent',
-                color: 'var(--ink)',
-                fontSize: 'var(--text-sm)',
-              }}
+              className="glass-btn ghost-btn flex min-h-[48px] w-full items-center justify-center rounded-full px-5 font-medium"
+              style={{ fontSize: 'var(--text-sm)' }}
             >
               Delete all journal data
             </button>

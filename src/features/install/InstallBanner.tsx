@@ -108,12 +108,8 @@ export function InstallBanner({
         <button
           type="button"
           onClick={() => void handlePrimaryClick()}
-          className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-full border-0 px-5 font-medium whitespace-nowrap"
-          style={{
-            backgroundColor: 'var(--ink)',
-            color: 'var(--bg)',
-            fontSize: 'var(--text-sm)',
-          }}
+          className="primary-pill-btn flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-full px-5 font-medium whitespace-nowrap"
+          style={{ fontSize: 'var(--text-sm)' }}
         >
           {hasNativePrompt ? (
             <>
@@ -128,13 +124,8 @@ export function InstallBanner({
         <button
           type="button"
           onClick={onLater}
-          className="ghost-btn min-h-[48px] rounded-full border px-4 whitespace-nowrap"
-          style={{
-            borderColor: 'var(--line)',
-            backgroundColor: 'transparent',
-            color: 'var(--ink)',
-            fontSize: 'var(--text-sm)',
-          }}
+          className="glass-btn ghost-btn min-h-[48px] rounded-full px-4 whitespace-nowrap"
+          style={{ fontSize: 'var(--text-sm)' }}
         >
           Later
         </button>
