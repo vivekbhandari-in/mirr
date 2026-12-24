@@ -2,7 +2,7 @@ import { Eraser, Redo2, Trash2, Undo2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BlockInkStroke, NormalizedPoint } from '../../services/db';
 import { strokeToSvgPath } from './blockAnnotations';
-import { createGestureState, resolveMultiTouchTap } from './canvasTrim';
+import { canvasHasVisibleInk, createGestureState, resolveMultiTouchTap } from './canvasTrim';
 import type { BlockHitTarget } from './NotionEditor';
 
 interface AnnotationOverlayProps {
@@ -13,13 +13,8 @@ interface AnnotationOverlayProps {
   canUndo: boolean;
   hitTestBlockAt: (clientX: number, clientY: number) => BlockHitTarget | null;
   onCommitStroke: (blockId: string, stroke: BlockInkStroke) => void;
-  onEraseAt: (
-    blockId: string,
-    normX: number,
-    normY: number,
-    boxWidth: number,
-    boxHeight: number,
-  ) => boolean;
+  onEraseNearPoint: (clientX: number, clientY: number) => boolean;
+  onLegacyChange?: (nextDataUrl: string | null) => void;
   onClearAll: () => void;
   onUndo: () => void;
   onRedo?: () => void;
@@ -67,13 +62,16 @@ export function AnnotationOverlay({
   canUndo,
   hitTestBlockAt,
   onCommitStroke,
-  onEraseAt,
+  onEraseNearPoint,
+  onLegacyChange,
   onClearAll,
   onUndo,
   onRedo,
   onDone,
 }: AnnotationOverlayProps) {
   const overlayRef = useRef<HTMLDivElement | null>(null);
+  const legacyCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const legacyErasedRef = useRef(false);
   const eraserDotRef = useRef<HTMLDivElement | null>(null);
   const targetRef = useRef<BlockHitTarget | null>(null);
   const activePointerIdRef = useRef<number | null>(null);
@@ -113,6 +111,56 @@ export function AnnotationOverlay({
       hideEraserDot();
     }
   }, [active, tool, hideEraserDot]);
+
+  // Paint legacy PNG annotations onto an erasable canvas while editing so even
+  // older saved highlights/markers erase smoothly right under your finger.
+  useEffect(() => {
+    if (!active || !legacyDataUrl) return;
+    const canvas = legacyCanvasRef.current;
+    const parent = canvas?.parentElement;
+    if (!canvas || !parent) return;
+
+    const rect = parent.getBoundingClientRect();
+    const width = Math.max(1, Math.floor(rect.width));
+    const height = Math.max(1, Math.floor(rect.height));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    canvas.style.width = `${width}px`;
+    canvas.style.height = `${height}px`;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+
+    const img = new Image();
+    img.onload = () => {
+      ctx.save();
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+      ctx.drawImage(img, 0, 0, width, height);
+      ctx.restore();
+    };
+    img.src = legacyDataUrl;
+  }, [active, legacyDataUrl]);
+
+  const eraseLegacyAt = useCallback((clientX: number, clientY: number) => {
+    const canvas = legacyCanvasRef.current;
+    if (!canvas || !legacyDataUrl) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.globalAlpha = 1;
+    ctx.beginPath();
+    ctx.arc(x, y, ERASER_RADIUS / 2 + 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    legacyErasedRef.current = true;
+  }, [legacyDataUrl]);
 
   const toNormalized = (rect: DOMRect, clientX: number, clientY: number): NormalizedPoint => ({
     x: (clientX - rect.left) / Math.max(1, rect.width),
@@ -173,11 +221,8 @@ export function AnnotationOverlay({
 
     if (tool === 'eraser') {
       moveEraserDot(event.clientX, event.clientY);
-      const hit = hitTestBlockAt(event.clientX, event.clientY);
-      if (hit) {
-        const pt = toNormalized(hit.rect, event.clientX, event.clientY);
-        onEraseAt(hit.blockId, pt.x, pt.y, hit.rect.width, hit.rect.height);
-      }
+      onEraseNearPoint(event.clientX, event.clientY);
+      eraseLegacyAt(event.clientX, event.clientY);
       return;
     }
 
@@ -207,11 +252,8 @@ export function AnnotationOverlay({
 
     if (tool === 'eraser') {
       moveEraserDot(event.clientX, event.clientY);
-      const hit = hitTestBlockAt(event.clientX, event.clientY);
-      if (hit) {
-        const pt = toNormalized(hit.rect, event.clientX, event.clientY);
-        onEraseAt(hit.blockId, pt.x, pt.y, hit.rect.width, hit.rect.height);
-      }
+      onEraseNearPoint(event.clientX, event.clientY);
+      eraseLegacyAt(event.clientX, event.clientY);
       return;
     }
 
@@ -247,7 +289,16 @@ export function AnnotationOverlay({
       // ignore
     }
 
-    if (tool === 'eraser') return;
+    if (tool === 'eraser') {
+      if (legacyErasedRef.current && legacyCanvasRef.current && onLegacyChange) {
+        legacyErasedRef.current = false;
+        const nextUrl = canvasHasVisibleInk(legacyCanvasRef.current)
+          ? legacyCanvasRef.current.toDataURL('image/png')
+          : null;
+        onLegacyChange(nextUrl);
+      }
+      return;
+    }
 
     const target = targetRef.current;
     const pts = pointsRef.current;
@@ -270,15 +321,22 @@ export function AnnotationOverlay({
 
   return (
     <>
-      {/* Soft read-only fallback only if an older page saved a legacy PNG annotation */}
-      {legacyDataUrl && (
-        <img
-          src={legacyDataUrl}
-          alt=""
-          aria-hidden="true"
-          className="annotation-canvas pointer-events-none absolute inset-0 z-10 h-full w-full object-contain"
-        />
-      )}
+      {/* Legacy PNG annotations: erasable canvas while annotating, static img otherwise */}
+      {legacyDataUrl &&
+        (active ? (
+          <canvas
+            ref={legacyCanvasRef}
+            aria-hidden="true"
+            className="annotation-canvas pointer-events-none absolute inset-0 z-10 h-full w-full"
+          />
+        ) : (
+          <img
+            src={legacyDataUrl}
+            alt=""
+            aria-hidden="true"
+            className="annotation-canvas pointer-events-none absolute inset-0 z-10 h-full w-full object-contain"
+          />
+        ))}
 
       {/* Active hit-testing overlay covering the text canvas */}
       {active && (
@@ -389,13 +447,13 @@ export function AnnotationOverlay({
         <div
           role="toolbar"
           aria-label="Draw over text tools"
-          className="glass-pill editor-mode-enter fixed left-1/2 z-[60] flex w-[min(360px,calc(100%-24px))] -translate-x-1/2 items-center justify-between gap-1 rounded-[28px] px-3 py-2"
+          className="glass-pill editor-mode-enter fixed left-1/2 z-[60] grid w-[min(360px,calc(100%-24px))] -translate-x-1/2 grid-cols-[auto_1fr_1fr_1fr] items-end gap-1 rounded-[28px] px-3 py-2.5"
           style={{ bottom: 'calc(18px + env(safe-area-inset-bottom, 0px))' }}
         >
           {/* Pen group: Blue & Red ink squiggles */}
-          <div className="flex flex-col items-center gap-0.5">
+          <div className="flex flex-col items-center gap-1">
             <div
-              className="flex items-center gap-0.5 rounded-full p-0.5"
+              className="flex h-10 items-center gap-0.5 rounded-full p-0.5"
               style={{
                 backgroundColor:
                   tool === 'pen' ? 'var(--surface-hover)' : 'transparent',
@@ -409,7 +467,7 @@ export function AnnotationOverlay({
                   setTool('pen');
                   setPenColor(BLUE_INK);
                 }}
-                className="flex h-10 min-h-[40px] w-10 min-w-[40px] items-center justify-center rounded-full border-0 bg-transparent"
+                className="flex h-9 min-h-[36px] w-9 min-w-[36px] items-center justify-center rounded-full border-0 bg-transparent"
                 style={{
                   boxShadow:
                     tool === 'pen' && penColor === BLUE_INK
@@ -431,7 +489,7 @@ export function AnnotationOverlay({
                   setTool('pen');
                   setPenColor(RED_INK);
                 }}
-                className="flex h-10 min-h-[40px] w-10 min-w-[40px] items-center justify-center rounded-full border-0 bg-transparent"
+                className="flex h-9 min-h-[36px] w-9 min-w-[36px] items-center justify-center rounded-full border-0 bg-transparent"
                 style={{
                   boxShadow:
                     tool === 'pen' && penColor === RED_INK
@@ -447,6 +505,7 @@ export function AnnotationOverlay({
               </button>
             </div>
             <span
+              className="leading-none"
               style={{ fontSize: '11px', color: tool === 'pen' ? 'var(--ink)' : 'var(--muted)' }}
             >
               Pen
@@ -459,24 +518,27 @@ export function AnnotationOverlay({
             onClick={() => setTool('highlighter')}
             aria-label="Highlighter marker"
             aria-pressed={tool === 'highlighter'}
-            className="flex min-h-[54px] min-w-[60px] flex-col items-center justify-center gap-0.5 rounded-[18px] border-0 px-2"
+            className="flex min-h-[56px] w-full flex-col items-center justify-end gap-1 rounded-[18px] border-0 px-1 py-0.5"
             style={{
               backgroundColor:
                 tool === 'highlighter' ? 'var(--surface-hover)' : 'transparent',
             }}
           >
-            <span
-              aria-hidden="true"
-              className="flex h-8 w-8 items-center justify-center rounded-[10px] font-bold"
-              style={{
-                backgroundColor: HIGHLIGHTER_COLOR,
-                color: '#1f2120',
-                fontSize: '15px',
-              }}
-            >
-              A
+            <span className="flex h-10 w-10 items-center justify-center">
+              <span
+                aria-hidden="true"
+                className="flex h-8 w-8 items-center justify-center rounded-[10px] font-bold leading-none"
+                style={{
+                  backgroundColor: HIGHLIGHTER_COLOR,
+                  color: '#1f2120',
+                  fontSize: '15px',
+                }}
+              >
+                A
+              </span>
             </span>
             <span
+              className="leading-none"
               style={{
                 fontSize: '11px',
                 color: tool === 'highlighter' ? 'var(--ink)' : 'var(--muted)',
@@ -492,17 +554,19 @@ export function AnnotationOverlay({
             onClick={() => setTool('eraser')}
             aria-label="Annotation eraser"
             aria-pressed={tool === 'eraser'}
-            className="flex min-h-[54px] min-w-[54px] flex-col items-center justify-center gap-0.5 rounded-[18px] border-0 px-2"
+            className="flex min-h-[56px] w-full flex-col items-center justify-end gap-1 rounded-[18px] border-0 px-1 py-0.5"
             style={{
               backgroundColor:
                 tool === 'eraser' ? 'var(--surface-hover)' : 'transparent',
               color: tool === 'eraser' ? 'var(--ink)' : 'var(--muted)',
             }}
           >
-            <span className="flex h-8 w-8 items-center justify-center">
+            <span className="flex h-10 w-10 items-center justify-center">
               <Eraser size={19} strokeWidth={1.85} aria-hidden="true" />
             </span>
-            <span style={{ fontSize: '11px' }}>Eraser</span>
+            <span className="leading-none" style={{ fontSize: '11px' }}>
+              Eraser
+            </span>
           </button>
 
           {/* Clear */}
@@ -511,16 +575,18 @@ export function AnnotationOverlay({
             onClick={onClearAll}
             disabled={!hasAnyStrokes}
             aria-label="Clear marks"
-            className="flex min-h-[54px] min-w-[48px] flex-col items-center justify-center gap-0.5 rounded-[18px] border-0 bg-transparent px-1.5"
+            className="flex min-h-[56px] w-full flex-col items-center justify-end gap-1 rounded-[18px] border-0 bg-transparent px-1 py-0.5"
             style={{
               color: 'var(--muted)',
               opacity: hasAnyStrokes ? 1 : 0.34,
             }}
           >
-            <span className="flex h-8 w-8 items-center justify-center">
+            <span className="flex h-10 w-10 items-center justify-center">
               <Trash2 size={18} strokeWidth={1.8} aria-hidden="true" />
             </span>
-            <span style={{ fontSize: '11px' }}>Clear</span>
+            <span className="leading-none" style={{ fontSize: '11px' }}>
+              Clear
+            </span>
           </button>
         </div>
       )}

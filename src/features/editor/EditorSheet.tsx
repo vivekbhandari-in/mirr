@@ -551,10 +551,10 @@ export function EditorSheet({
           </button>
         </header>
 
-        {/* Clean distraction-free paper canvas with hidden scrollbar */}
+        {/* Clean distraction-free paper canvas with hidden scrollbar & contained overscroll */}
         <div
           key={`session-${sessionId}`}
-          className={`no-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pt-1 pb-24 ${pageTurnClass}`}
+          className={`no-scrollbar overscroll-contain flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pt-1 pb-28 ${pageTurnClass}`}
         >
           <div className="flex flex-none items-center justify-between gap-2">
             <TagBar tags={tags} onChange={handleTagsChange} />
@@ -777,8 +777,14 @@ export function EditorSheet({
               </div>
             ) : null;
 
+            const hasDoodle = drawOpen || Boolean(sketchDataUrl);
+            const doodleBelowText = sketchPosition === 'bottom' && hasDoodle;
+
             const textNode = (
-              <div key="text-layer" className="relative flex flex-1 flex-col">
+              <div
+                key="text-layer"
+                className={`relative flex flex-col ${doodleBelowText ? '' : 'flex-1'}`}
+              >
                 <NotionEditor
                   ref={editorRef}
                   key={`notion-${sessionId}-${date ?? ''}`}
@@ -787,6 +793,7 @@ export function EditorSheet({
                   initialBlockAnnotations={blockAnnotationsRef.current}
                   placeholder={placeholderText}
                   arrangeMode={arrangeMode}
+                  compactBottom={doodleBelowText}
                   onChangeMarkdown={handleEditorMarkdownChange}
                   onBlockAnnotationsChange={handleBlockAnnotationsChange}
                   onSelectionStateChange={setSelectionState}
@@ -795,7 +802,7 @@ export function EditorSheet({
                   active={annotateOpen}
                   headerTitle={displayDate}
                   legacyDataUrl={annotationDataUrl ?? undefined}
-                  hasAnyStrokes={hasBlockStrokes}
+                  hasAnyStrokes={hasBlockStrokes || Boolean(annotationDataUrl)}
                   canUndo={selectionState.canUndo}
                   hitTestBlockAt={(cx, cy) =>
                     editorRef.current?.hitTestBlockAt(cx, cy) ?? null
@@ -803,10 +810,22 @@ export function EditorSheet({
                   onCommitStroke={(blockId, stroke) =>
                     editorRef.current?.addStrokeToBlock(blockId, stroke)
                   }
-                  onEraseAt={(blockId, nx, ny, bw, bh) =>
-                    editorRef.current?.eraseStrokesAt(blockId, nx, ny, bw, bh) ?? false
+                  onEraseNearPoint={(cx, cy) =>
+                    editorRef.current?.eraseStrokesNearPoint(cx, cy, 28) ?? false
                   }
-                  onClearAll={() => editorRef.current?.clearAllStrokes()}
+                  onLegacyChange={(nextUrl) => {
+                    setAnnotationDataUrl(nextUrl);
+                    annotationRef.current = nextUrl;
+                    void persistMeta({ annotationDataUrl: nextUrl });
+                  }}
+                  onClearAll={() => {
+                    editorRef.current?.clearAllStrokes();
+                    if (annotationRef.current) {
+                      setAnnotationDataUrl(null);
+                      annotationRef.current = null;
+                      void persistMeta({ annotationDataUrl: null });
+                    }
+                  }}
                   onUndo={() => editorRef.current?.undo()}
                   onDone={() => setAnnotateOpen(false)}
                 />
@@ -822,6 +841,12 @@ export function EditorSheet({
               <>
                 {textNode}
                 {doodleNode}
+                {/* Quiet click-to-write spacer BELOW the snug doodle so text & doodle stay tight */}
+                <div
+                  aria-hidden="true"
+                  className="min-h-[80px] flex-1"
+                  onClick={() => editorRef.current?.focusLast()}
+                />
               </>
             );
           })()}

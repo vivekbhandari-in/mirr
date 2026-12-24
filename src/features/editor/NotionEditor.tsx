@@ -60,6 +60,7 @@ export interface NotionEditorHandle {
     boxHeight: number,
     radiusPx?: number,
   ) => boolean;
+  eraseStrokesNearPoint: (clientX: number, clientY: number, radiusPx?: number) => boolean;
   clearAllStrokes: () => void;
   hasAnyStrokes: () => boolean;
 }
@@ -77,6 +78,7 @@ interface NotionEditorProps {
   initialBlockAnnotations?: readonly BlockAnnotationRecord[];
   placeholder: string;
   arrangeMode?: boolean;
+  compactBottom?: boolean;
   onChangeMarkdown: (markdown: string) => void;
   onBlockAnnotationsChange?: (records: BlockAnnotationRecord[]) => void;
   onSelectionStateChange?: (state: EditorSelectionState) => void;
@@ -444,6 +446,7 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
       initialBlockAnnotations,
       placeholder,
       arrangeMode = false,
+      compactBottom = false,
       onChangeMarkdown,
       onBlockAnnotationsChange,
       onSelectionStateChange,
@@ -1200,6 +1203,49 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
       [pushUndoSnapshot, notifyAnnotations],
     );
 
+    const eraseStrokesNearPoint = useCallback(
+      (clientX: number, clientY: number, radiusPx = 28): boolean => {
+        const current = blocksRef.current;
+        let erasedAny = false;
+        const next = current.map((block) => {
+          if (block.type === 'divider' || !block.strokes || block.strokes.length === 0) {
+            return block;
+          }
+          const el = blockElsRef.current.get(block.id);
+          if (!el) return block;
+          const rect = el.getBoundingClientRect();
+          if (rect.width <= 0 || rect.height <= 0) return block;
+          // Skip blocks far away from the eraser ring
+          if (
+            clientX < rect.left - radiusPx - 24 ||
+            clientX > rect.right + radiusPx + 24 ||
+            clientY < rect.top - radiusPx - 24 ||
+            clientY > rect.bottom + radiusPx + 24
+          ) {
+            return block;
+          }
+          const normX = (clientX - rect.left) / Math.max(1, rect.width);
+          const normY = (clientY - rect.top) / Math.max(1, rect.height);
+          const kept = block.strokes.filter(
+            (stroke) =>
+              !isPointNearStroke(stroke, normX, normY, rect.width, rect.height, radiusPx),
+          );
+          if (kept.length !== block.strokes.length) {
+            erasedAny = true;
+            return { ...block, strokes: kept.length > 0 ? kept : undefined };
+          }
+          return block;
+        });
+        if (!erasedAny) return false;
+        pushUndoSnapshot(current, false);
+        blocksRef.current = next;
+        setBlocks(next);
+        notifyAnnotations(next);
+        return true;
+      },
+      [pushUndoSnapshot, notifyAnnotations],
+    );
+
     const clearAllStrokes = useCallback(() => {
       const current = blocksRef.current;
       const any = current.some((b) => b.strokes && b.strokes.length > 0);
@@ -1231,6 +1277,7 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
         getBlockAnnotations,
         addStrokeToBlock,
         eraseStrokesAt,
+        eraseStrokesNearPoint,
         clearAllStrokes,
         hasAnyStrokes,
       }),
@@ -1247,6 +1294,7 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
         getBlockAnnotations,
         addStrokeToBlock,
         eraseStrokesAt,
+        eraseStrokesNearPoint,
         clearAllStrokes,
         hasAnyStrokes,
       ],
@@ -1275,7 +1323,9 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
     return (
       <div
         ref={containerRef}
-        className="flex min-h-[260px] flex-1 flex-col gap-0.5 pt-1 pb-20"
+        className={`flex flex-col gap-0.5 pt-1 ${
+          compactBottom ? 'pb-2' : 'min-h-[260px] flex-1 pb-20'
+        }`}
         onFocus={() => setIsFocused(true)}
         onBlur={(event) => {
           const next = event.relatedTarget as Node | null;

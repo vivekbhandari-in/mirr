@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 
 /**
- * Tracks mobile virtual keyboard height via window.visualViewport,
- * coalesced to one update per animation frame so the floating glass toolbar
- * tracks the keyboard smoothly without rubber-banding or layout thrashing.
+ * Tracks mobile virtual keyboard height via window.visualViewport.
+ * Strictly ignores viewport scroll/rubber-band jitter when the keyboard is
+ * closed, and suppresses tiny sub-20px browser chrome fluctuations so the
+ * floating glass toolbar stays rock-solid static during normal page scrolling.
  */
 export function useKeyboardOffset(active: boolean): number {
   const [offset, setOffset] = useState(0);
@@ -21,17 +22,27 @@ export function useKeyboardOffset(active: boolean): number {
     }
 
     let rafId: number | null = null;
-    let lastOffset = -1;
+    let lastOffset = 0;
 
     const measure = () => {
       rafId = null;
+      const rawShrink = Math.max(0, window.innerHeight - viewport.height);
+      // Only compute offset when an actual software keyboard is open (> 120px).
+      // During normal scrolling (no keyboard), ALWAYS stay locked at 0.
+      if (rawShrink <= 120) {
+        if (lastOffset !== 0) {
+          lastOffset = 0;
+          setOffset(0);
+        }
+        return;
+      }
+
       const keyboardHeight = Math.max(
         0,
         window.innerHeight - viewport.height - viewport.offsetTop,
       );
-      // Ignore tiny browser chrome height jitters (< 60px).
-      const next = keyboardHeight > 60 ? Math.round(keyboardHeight) : 0;
-      if (next !== lastOffset) {
+      const next = Math.round(keyboardHeight);
+      if (Math.abs(next - lastOffset) >= 20 || (next === 0 && lastOffset !== 0)) {
         lastOffset = next;
         setOffset(next);
       }
@@ -44,7 +55,6 @@ export function useKeyboardOffset(active: boolean): number {
 
     measure();
     viewport.addEventListener('resize', schedule);
-    viewport.addEventListener('scroll', schedule);
     window.addEventListener('orientationchange', schedule);
 
     return () => {
@@ -52,7 +62,6 @@ export function useKeyboardOffset(active: boolean): number {
         window.cancelAnimationFrame(rafId);
       }
       viewport.removeEventListener('resize', schedule);
-      viewport.removeEventListener('scroll', schedule);
       window.removeEventListener('orientationchange', schedule);
     };
   }, [active]);

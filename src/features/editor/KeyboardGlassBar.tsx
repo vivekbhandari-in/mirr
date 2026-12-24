@@ -153,7 +153,8 @@ export const KeyboardGlassBar = memo(function KeyboardGlassBar({
             ? `${bottomBase}px`
             : `calc(${bottomBase}px + env(safe-area-inset-bottom, 0px))`,
         transform: `translate3d(-50%, -${keyboardOffset}px, 0)`,
-        willChange: keyboardOffset > 0 ? 'transform' : undefined,
+        backfaceVisibility: 'hidden',
+        WebkitBackfaceVisibility: 'hidden',
       }}
       className="fixed left-1/2 z-50 flex w-[min(430px,calc(100%-24px))] flex-col items-center gap-2"
     >
@@ -621,13 +622,18 @@ export const KeyboardGlassBar = memo(function KeyboardGlassBar({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => onInlineFormat('highlight')}
               aria-label="Highlight"
-              className="flex h-9 min-h-[36px] min-w-[36px] flex-1 items-center justify-center rounded-full border-0"
-              style={{
-                backgroundColor: 'var(--highlighter)',
-                color: 'var(--highlighter-text)',
-              }}
+              className="ghost-btn flex h-10 min-h-[40px] min-w-[36px] flex-1 items-center justify-center rounded-full border-0 bg-transparent"
             >
-              <Highlighter size={15} strokeWidth={2} aria-hidden="true" />
+              <span
+                aria-hidden="true"
+                className="flex h-7 w-7 items-center justify-center rounded-full"
+                style={{
+                  backgroundColor: 'var(--highlighter)',
+                  color: 'var(--highlighter-text)',
+                }}
+              >
+                <Highlighter size={14} strokeWidth={2.1} />
+              </span>
             </button>
 
             <button
