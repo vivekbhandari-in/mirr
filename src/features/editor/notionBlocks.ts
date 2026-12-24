@@ -5,10 +5,37 @@
 
 export type BlockType = 'p' | 'h1' | 'h2' | 'h3' | 'h4' | 'todo' | 'bullet' | 'quote' | 'divider';
 
+export type CozyInkColor =
+  | 'slate'
+  | 'terracotta'
+  | 'sage'
+  | 'ocean'
+  | 'plum'
+  | 'amber';
+
+export const COZY_INK_COLORS: readonly {
+  id: CozyInkColor;
+  label: string;
+  cssVar: string;
+}[] = [
+  { id: 'slate', label: 'Slate', cssVar: 'var(--ink-slate)' },
+  { id: 'terracotta', label: 'Terracotta', cssVar: 'var(--ink-terracotta)' },
+  { id: 'sage', label: 'Sage', cssVar: 'var(--ink-sage)' },
+  { id: 'ocean', label: 'Ocean', cssVar: 'var(--ink-ocean)' },
+  { id: 'plum', label: 'Plum', cssVar: 'var(--ink-plum)' },
+  { id: 'amber', label: 'Amber', cssVar: 'var(--ink-amber)' },
+];
+
+const COZY_COLOR_SET = new Set<string>(COZY_INK_COLORS.map((c) => c.id));
+
+export function isCozyInkColor(value: string | null | undefined): value is CozyInkColor {
+  return Boolean(value && COZY_COLOR_SET.has(value));
+}
+
 export interface EditorBlock {
   id: string;
   type: BlockType;
-  html: string; // Safe inline HTML only: <strong>, <em>, <mark>, <br>
+  html: string; // Safe inline HTML only: <strong>, <em>, <u>, <s>, <code>, <mark>, <span data-ink>, <br>
   checked?: boolean;
 }
 
@@ -50,6 +77,10 @@ function unescapeHtml(html: string): string {
 export function inlineMarkdownToHtml(text: string): string {
   const escaped = escapeHtml(text);
   return escaped
+    .replace(/&lt;span data-ink="(slate|terracotta|sage|ocean|plum|amber)"&gt;([\s\S]*?)&lt;\/span&gt;/gi, (_m, color: string, inner: string) => {
+      const safe = color.toLowerCase();
+      return `<span data-ink="${safe}" class="ink-${safe}">${inner}</span>`;
+    })
     .replace(/&lt;u&gt;([\s\S]*?)&lt;\/u&gt;/gi, '<u>$1</u>')
     .replace(/`([^`\n]+)`/g, '<code class="inline-code">$1</code>')
     .replace(/==([^=\n]+)==/g, '<mark class="mark-highlight">$1</mark>')
@@ -64,7 +95,7 @@ export function inlineMarkdownToHtml(text: string): string {
 export function sanitizeInlineHtml(raw: string): string {
   if (!raw) return '';
   if (typeof DOMParser === 'undefined') {
-    return raw.replace(/<(?!\/?(strong|b|em|i|u|s|strike|del|code|mark|br)\b)[^>]*>/gi, '');
+    return raw.replace(/<(?!\/?(strong|b|em|i|u|s|strike|del|code|mark|span|br)\b)[^>]*>/gi, '');
   }
   const parser = new DOMParser();
   const doc = parser.parseFromString(`<div>${raw}</div>`, 'text/html');
@@ -82,6 +113,13 @@ export function sanitizeInlineHtml(raw: string): string {
     const tag = el.tagName.toLowerCase();
     const inner = Array.from(el.childNodes).map(cleanNode).join('');
 
+    if (tag === 'span') {
+      const ink = el.getAttribute('data-ink')?.toLowerCase();
+      if (isCozyInkColor(ink) && inner) {
+        return `<span data-ink="${ink}" class="ink-${ink}">${inner}</span>`;
+      }
+      return inner;
+    }
     if (tag === 'strong' || tag === 'b') {
       return inner ? `<strong>${inner}</strong>` : '';
     }
@@ -115,6 +153,10 @@ export function sanitizeInlineHtml(raw: string): string {
 export function inlineHtmlToMarkdown(raw: string): string {
   const clean = sanitizeInlineHtml(raw);
   const converted = clean
+    .replace(
+      /<span data-ink="(slate|terracotta|sage|ocean|plum|amber)"[^>]*>([\s\S]*?)<\/span>/gi,
+      (_m, color: string, inner: string) => `<span data-ink="${color.toLowerCase()}">${inner}</span>`,
+    )
     .replace(/<code[^>]*>([\s\S]*?)<\/code>/gi, '`$1`')
     .replace(/<mark[^>]*>([\s\S]*?)<\/mark>/gi, '==$1==')
     .replace(/<(?:s|strike|del)>([\s\S]*?)<\/(?:s|strike|del)>/gi, '~~$1~~')

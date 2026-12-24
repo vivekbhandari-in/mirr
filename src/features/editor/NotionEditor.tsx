@@ -16,6 +16,7 @@ import {
   markdownToBlocks,
   sanitizeInlineHtml,
   type BlockType,
+  type CozyInkColor,
   type EditorBlock,
 } from './notionBlocks';
 
@@ -32,6 +33,8 @@ export interface NotionEditorHandle {
   setBlockType: (type: BlockType) => void;
   insertDivider: () => void;
   inlineFormat: (cmd: InlineFormatCmd) => void;
+  applyTextColor: (color: CozyInkColor | null) => void;
+  focusLast: () => void;
   flushPending: () => void;
   blur: () => void;
 }
@@ -40,12 +43,14 @@ export interface EditorSelectionState {
   hasSelection: boolean;
   activeBlockType: BlockType;
   canUndo: boolean;
+  isFocused: boolean;
 }
 
 interface NotionEditorProps {
   sessionKey: string;
   initialMarkdown: string;
   placeholder: string;
+  arrangeMode?: boolean;
   onChangeMarkdown: (markdown: string) => void;
   onSelectionStateChange?: (state: EditorSelectionState) => void;
 }
@@ -107,6 +112,7 @@ interface EditableBlockProps {
   block: EditorBlock;
   isOnlyBlock: boolean;
   isActive: boolean;
+  arrangeMode: boolean;
   isDragging: boolean;
   dragOffsetY: number;
   showDropLineBefore: boolean;
@@ -129,6 +135,7 @@ const EditableBlock = memo(function EditableBlock({
   block,
   isOnlyBlock,
   isActive,
+  arrangeMode,
   isDragging,
   dragOffsetY,
   showDropLineBefore,
@@ -165,18 +172,18 @@ const EditableBlock = memo(function EditableBlock({
     }
   }, []);
 
-  const dragHandle = (
+  const dragHandle = arrangeMode ? (
     <button
       type="button"
       tabIndex={-1}
       aria-label="Hold and slide to reorder"
       onPointerDown={(event) => onDragHandlePointerDown(block.id, event)}
-      className="mt-[4px] flex h-7 min-h-[28px] w-6 min-w-[24px] flex-none cursor-grab touch-none items-center justify-center rounded-[6px] border-0 bg-transparent p-0 opacity-30 transition-opacity hover:opacity-100 active:cursor-grabbing"
-      style={{ color: 'var(--muted)' }}
+      className="mt-[4px] flex h-7 min-h-[28px] w-7 min-w-[28px] flex-none cursor-grab touch-none items-center justify-center rounded-[8px] border-0 bg-transparent p-0 transition-opacity active:cursor-grabbing"
+      style={{ color: 'var(--pen-blue)', opacity: 0.85 }}
     >
-      <GripVertical size={15} strokeWidth={1.75} aria-hidden="true" />
+      <GripVertical size={16} strokeWidth={2} aria-hidden="true" />
     </button>
-  );
+  ) : null;
 
   const rowStyle: React.CSSProperties | undefined = isDragging
     ? { transform: `translateY(${dragOffsetY}px) scale(1.01)` }
@@ -386,7 +393,14 @@ function toggleRangeTag(
 
 export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
   function NotionEditor(
-    { sessionKey, initialMarkdown, placeholder, onChangeMarkdown, onSelectionStateChange },
+    {
+      sessionKey,
+      initialMarkdown,
+      placeholder,
+      arrangeMode = false,
+      onChangeMarkdown,
+      onSelectionStateChange,
+    },
     ref,
   ) {
     const [blocks, setBlocks] = useState<EditorBlock[]>(() =>
@@ -395,6 +409,7 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
     const [activeId, setActiveId] = useState<string | null>(null);
     const [hasSelection, setHasSelection] = useState(false);
     const [canUndo, setCanUndo] = useState(false);
+    const [isFocused, setIsFocused] = useState(false);
 
     const [dragState, setDragState] = useState<{
       id: string;
@@ -424,7 +439,8 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
       targetIndex: number;
     } | null>(null);
 
-    blocksRef.current = blocks;
+    // blocksRef is the live single source of truth; do NOT overwrite it from
+    // potentially stale React state during renders!
     onChangeMarkdownRef.current = onChangeMarkdown;
     onSelectionStateChangeRef.current = onSelectionStateChange;
 
@@ -467,19 +483,21 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
         hasSelection,
         activeBlockType: activeBlock?.type ?? 'p',
         canUndo,
+        isFocused,
       };
       const prev = lastEmittedSelectionRef.current;
       if (
         prev &&
         prev.hasSelection === nextState.hasSelection &&
         prev.activeBlockType === nextState.activeBlockType &&
-        prev.canUndo === nextState.canUndo
+        prev.canUndo === nextState.canUndo &&
+        prev.isFocused === nextState.isFocused
       ) {
         return;
       }
       lastEmittedSelectionRef.current = nextState;
       onSelectionStateChangeRef.current?.(nextState);
-    }, [hasSelection, activeId, blocks, canUndo]);
+    }, [hasSelection, activeId, blocks, canUndo, isFocused]);
 
     // Track real-time text selection inside this editor (rAF-throttled)
     useEffect(() => {
@@ -596,6 +614,7 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
 
     const handleBlockFocus = useCallback((id: string) => {
       setActiveId((prev) => (prev === id ? prev : id));
+      setIsFocused((prev) => (prev ? prev : true));
     }, []);
 
     // Hold-and-slide drag reorder listeners
@@ -929,6 +948,84 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
       [activeId, handleBlockInput],
     );
 
+    const applyTextColor = useCallback(
+      (color: CozyInkColor | null) => {
+        const targetId = activeId ?? blocksRef.current[0]?.id;
+        const el = targetId ? blockElsRef.current.get(targetId) : null;
+        if (!targetId || !el) return;
+
+        el.focus();
+        const selection = window.getSelection();
+        const hasRange =
+          selection &&
+          selection.rangeCount > 0 &&
+          !selection.isCollapsed &&
+          el.contains(selection.anchorNode);
+
+        if (hasRange && selection) {
+          const range = selection.getRangeAt(0);
+          // Unwrap any existing data-ink span ancestor if resetting or toggling
+          let cur: Node | null = range.commonAncestorContainer;
+          let existing: HTMLElement | null = null;
+          while (cur && cur !== el) {
+            if (
+              cur.nodeType === Node.ELEMENT_NODE &&
+              (cur as HTMLElement).tagName.toLowerCase() === 'span' &&
+              (cur as HTMLElement).hasAttribute('data-ink')
+            ) {
+              existing = cur as HTMLElement;
+              break;
+            }
+            cur = cur.parentNode;
+          }
+
+          if (existing && (color === null || existing.getAttribute('data-ink') === color)) {
+            const parent = existing.parentNode;
+            while (existing.firstChild) {
+              parent?.insertBefore(existing.firstChild, existing);
+            }
+            parent?.removeChild(existing);
+          } else if (color) {
+            const wrapper = document.createElement('span');
+            wrapper.setAttribute('data-ink', color);
+            wrapper.className = `ink-${color}`;
+            try {
+              range.surroundContents(wrapper);
+            } catch {
+              wrapper.appendChild(range.extractContents());
+              range.insertNode(wrapper);
+            }
+          }
+          selection.removeAllRanges();
+        } else {
+          // No selection → apply cozy color cleanly across the whole active block
+          const stripped = el.innerHTML.replace(
+            /<span[^>]*data-ink="[^"]*"[^>]*>([\s\S]*?)<\/span>/gi,
+            '$1',
+          );
+          if (color && stripped.replace(/<br\s*\/?>/gi, '').trim().length > 0) {
+            el.innerHTML = `<span data-ink="${color}" class="ink-${color}">${stripped}</span>`;
+          } else {
+            el.innerHTML = stripped;
+          }
+        }
+        handleBlockInput(targetId, el);
+      },
+      [activeId, handleBlockInput],
+    );
+
+    const focusLastBlock = useCallback(() => {
+      const current = blocksRef.current;
+      const candidate =
+        (activeId && current.find((b) => b.id === activeId && b.type !== 'divider')) ||
+        [...current].reverse().find((b) => b.type !== 'divider');
+      if (candidate) {
+        setActiveId(candidate.id);
+        setIsFocused(true);
+        focusElAtEnd(blockElsRef.current.get(candidate.id));
+      }
+    }, [activeId]);
+
     const blurEditor = useCallback(() => {
       emitMarkdownNow();
       const active = document.activeElement as HTMLElement | null;
@@ -937,6 +1034,7 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
       }
       window.getSelection()?.removeAllRanges();
       setHasSelection(false);
+      setIsFocused(false);
     }, [emitMarkdownNow]);
 
     useImperativeHandle(
@@ -946,6 +1044,8 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
         setBlockType: toggleBlockType,
         insertDivider: insertDividerBlock,
         inlineFormat: applyInlineCommand,
+        applyTextColor,
+        focusLast: focusLastBlock,
         flushPending: emitMarkdownNow,
         blur: blurEditor,
       }),
@@ -954,6 +1054,8 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
         toggleBlockType,
         insertDividerBlock,
         applyInlineCommand,
+        applyTextColor,
+        focusLastBlock,
         emitMarkdownNow,
         blurEditor,
       ],
@@ -983,6 +1085,13 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
       <div
         ref={containerRef}
         className="flex min-h-[260px] flex-1 flex-col gap-0.5 pt-1 pb-20"
+        onFocus={() => setIsFocused(true)}
+        onBlur={(event) => {
+          const next = event.relatedTarget as Node | null;
+          if (!next || !containerRef.current?.contains(next)) {
+            setIsFocused(false);
+          }
+        }}
         onClick={(event) => {
           if (event.target === event.currentTarget) {
             const last = blocksRef.current[blocksRef.current.length - 1];
@@ -1011,6 +1120,7 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
               block={block}
               isOnlyBlock={blocks.length === 1}
               isActive={activeId === block.id}
+              arrangeMode={arrangeMode}
               isDragging={isDragging}
               dragOffsetY={isDragging ? dragState.offsetY : 0}
               showDropLineBefore={showDropLineBefore}

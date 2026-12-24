@@ -13,7 +13,7 @@ describe('notionBlocks converter', () => {
       '## Section',
       '### Sub',
       '#### Label',
-      'Normal **bold** and *italic* and ==highlight== and <u>under</u> and ~~strike~~ and `code` text',
+      'Normal **bold** and *italic* and ==highlight== and <u>under</u> and ~~strike~~ and `code` and <span data-ink="terracotta">warm</span> text',
       '- [ ] Buy milk',
       '- [x] Morning walk',
       '- Bullet item',
@@ -42,6 +42,7 @@ describe('notionBlocks converter', () => {
     expect(blocks[4]?.html).toContain('<u>under</u>');
     expect(blocks[4]?.html).toContain('<s>strike</s>');
     expect(blocks[4]?.html).toContain('<code class="inline-code">code</code>');
+    expect(blocks[4]?.html).toContain('<span data-ink="terracotta" class="ink-terracotta">warm</span>');
 
     expect(blocksToMarkdown(blocks)).toBe(md);
   });
@@ -61,7 +62,7 @@ describe('notionBlocks converter', () => {
 
   it('sanitizes unsafe HTML while preserving safe inline formatting', () => {
     const dirty =
-      '<script>alert(1)</script><b onclick="x()">Hi</b> <mark>glow</mark> <u>line</u> <s>old</s> <code>fn()</code>';
+      '<script>alert(1)</script><b onclick="x()">Hi</b> <mark>glow</mark> <u>line</u> <s>old</s> <code>fn()</code> <span data-ink="sage">leaf</span> <span data-ink="evil">bad</span>';
     const clean = sanitizeInlineHtml(dirty);
     expect(clean).not.toContain('script');
     expect(clean).not.toContain('onclick');
@@ -70,6 +71,8 @@ describe('notionBlocks converter', () => {
     expect(clean).toContain('<u>line</u>');
     expect(clean).toContain('<s>old</s>');
     expect(clean).toContain('<code class="inline-code">fn()</code>');
+    expect(clean).toContain('<span data-ink="sage" class="ink-sage">leaf</span>');
+    expect(clean).not.toContain('evil');
   });
 
   it('serializes blank block document to empty string so empty rows are never stored', () => {

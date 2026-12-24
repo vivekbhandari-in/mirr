@@ -1,5 +1,10 @@
 import { Eraser, Highlighter, Pen, Redo2, Trash2, Undo2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  canvasHasVisibleInk,
+  createGestureState,
+  resolveMultiTouchTap,
+} from './canvasTrim';
 
 interface AnnotationOverlayProps {
   active: boolean;
@@ -17,25 +22,53 @@ const PEN_COLORS = [
 ] as const;
 
 const HIGHLIGHTER_COLOR = '#e9f56a';
+const HIGHLIGHTER_ALPHA = 0.36;
 
-function canvasHasInk(canvas: HTMLCanvasElement): boolean {
-  const ctx = canvas.getContext('2d');
-  if (!ctx || canvas.width === 0 || canvas.height === 0) return false;
-  try {
-    const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-    for (let i = 3; i < data.length; i += 64) {
-      if ((data[i] ?? 0) > 8) return true;
-    }
-    return false;
-  } catch {
-    return false;
+function paintPath(
+  ctx: CanvasRenderingContext2D,
+  points: readonly { x: number; y: number }[],
+  width: number,
+  color: string,
+  alpha: number,
+  composite: GlobalCompositeOperation,
+) {
+  if (points.length === 0) return;
+  ctx.save();
+  ctx.globalCompositeOperation = composite;
+  ctx.globalAlpha = alpha;
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (points.length === 1) {
+    const p = points[0]!;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, width / 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    return;
   }
+
+  ctx.beginPath();
+  ctx.moveTo(points[0]!.x, points[0]!.y);
+  for (let i = 1; i < points.length - 1; i += 1) {
+    const cur = points[i]!;
+    const next = points[i + 1]!;
+    ctx.quadraticCurveTo(cur.x, cur.y, (cur.x + next.x) / 2, (cur.y + next.y) / 2);
+  }
+  const last = points[points.length - 1]!;
+  ctx.lineTo(last.x, last.y);
+  ctx.stroke();
+  ctx.restore();
 }
 
 /**
- * Transparent retina canvas overlay mounted directly ABOVE written text
- * so users can circle words, draw arrows, underline, or sweep highlighter
- * directly across their journal entry.
+ * Transparent retina canvas overlay mounted directly ABOVE written text.
+ * Uses a live stroke layer so highlighter ink composites ONCE per stroke
+ * (never stacking into opaque yellow that hides words!), plus multi-touch
+ * palm rejection and 2-finger Undo / 3-finger Redo gestures.
  */
 export function AnnotationOverlay({
   active,
@@ -44,13 +77,18 @@ export function AnnotationOverlay({
   onDone,
 }: AnnotationOverlayProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const liveCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
   const drawingRef = useRef(false);
+  const activePointerIdRef = useRef<number | null>(null);
+  const strokePointsRef = useRef<{ x: number; y: number }[]>([]);
   const strokeUsedEraserRef = useRef(false);
-  const lastPointRef = useRef<{ x: number; y: number } | null>(null);
+  const preStrokeUrlRef = useRef<string | null>(null);
   const snapshotRef = useRef<string | null>(initialDataUrl ?? null);
   const logicalSizeRef = useRef<{ width: number; height: number }>({ width: 0, height: 0 });
   const undoStackRef = useRef<string[]>([]);
   const redoStackRef = useRef<string[]>([]);
+  const gestureRef = useRef(createGestureState());
 
   const [tool, setTool] = useState<AnnotateTool>('highlighter');
   const [penColor, setPenColor] = useState<string>(PEN_COLORS[0].color);
@@ -59,6 +97,16 @@ export function AnnotationOverlay({
   const [hasInk, setHasInk] = useState(Boolean(initialDataUrl));
 
   const shouldMountCanvas = active || hasInk || Boolean(initialDataUrl);
+
+  const clearLiveLayer = useCallback(() => {
+    const live = liveCanvasRef.current;
+    const ctx = live?.getContext('2d');
+    if (!live || !ctx) return;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, live.width, live.height);
+    ctx.restore();
+  }, []);
 
   const paintSnapshot = useCallback((dataUrl: string | null) => {
     const canvas = canvasRef.current;
@@ -90,8 +138,9 @@ export function AnnotationOverlay({
   useEffect(() => {
     if (!shouldMountCanvas) return;
     const canvas = canvasRef.current;
+    const live = liveCanvasRef.current;
     const parent = canvas?.parentElement;
-    if (!canvas || !parent) return;
+    if (!canvas || !live || !parent) return;
 
     let rafId: number | null = null;
     const applySize = () => {
@@ -111,16 +160,18 @@ export function AnnotationOverlay({
 
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       logicalSizeRef.current = { width, height };
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
 
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
+      for (const target of [canvas, live]) {
+        target.width = Math.round(width * dpr);
+        target.height = Math.round(height * dpr);
+        target.style.width = `${width}px`;
+        target.style.height = `${height}px`;
+        const ctx = target.getContext('2d');
+        if (ctx) {
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+        }
       }
 
       if (snapshotRef.current) {
@@ -161,9 +212,39 @@ export function AnnotationOverlay({
     paintSnapshot(snapshotRef.current);
   }, [initialDataUrl, paintSnapshot]);
 
+  const handleUndo = useCallback(() => {
+    const stack = undoStackRef.current;
+    if (stack.length === 0) return;
+    const previous = stack[stack.length - 1] ?? '';
+    undoStackRef.current = stack.slice(0, -1);
+    redoStackRef.current = [...redoStackRef.current.slice(-11), snapshotRef.current ?? ''];
+    setCanUndo(undoStackRef.current.length > 0);
+    setCanRedo(true);
+    const nextUrl = previous || null;
+    snapshotRef.current = nextUrl;
+    setHasInk(Boolean(nextUrl));
+    paintSnapshot(nextUrl);
+    onChange(nextUrl);
+  }, [onChange, paintSnapshot]);
+
+  const handleRedo = useCallback(() => {
+    const stack = redoStackRef.current;
+    if (stack.length === 0) return;
+    const next = stack[stack.length - 1] ?? '';
+    redoStackRef.current = stack.slice(0, -1);
+    undoStackRef.current = [...undoStackRef.current.slice(-11), snapshotRef.current ?? ''];
+    setCanUndo(true);
+    setCanRedo(redoStackRef.current.length > 0);
+    const nextUrl = next || null;
+    snapshotRef.current = nextUrl;
+    setHasInk(Boolean(nextUrl));
+    paintSnapshot(nextUrl);
+    onChange(nextUrl);
+  }, [onChange, paintSnapshot]);
+
   const exportUrl = useCallback((checkBlank: boolean): string | null => {
     const canvas = canvasRef.current;
-    if (!canvas || (checkBlank && !canvasHasInk(canvas))) return null;
+    if (!canvas || (checkBlank && !canvasHasVisibleInk(canvas))) return null;
     try {
       return canvas.toDataURL('image/png');
     } catch {
@@ -178,44 +259,43 @@ export function AnnotationOverlay({
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   };
 
-  const applyStrokeStyle = (ctx: CanvasRenderingContext2D) => {
-    if (tool === 'eraser') {
-      ctx.globalCompositeOperation = 'destination-out';
-      ctx.globalAlpha = 1;
-      ctx.strokeStyle = '#000';
-      ctx.fillStyle = '#000';
-      ctx.lineWidth = 26;
-    } else if (tool === 'highlighter') {
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.globalAlpha = 0.55;
-      ctx.strokeStyle = HIGHLIGHTER_COLOR;
-      ctx.fillStyle = HIGHLIGHTER_COLOR;
-      ctx.lineWidth = 18;
-    } else {
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.globalAlpha = 0.96;
-      ctx.strokeStyle = penColor;
-      ctx.fillStyle = penColor;
-      ctx.lineWidth = 2.6;
+  const cancelActiveStroke = () => {
+    if (!drawingRef.current) return;
+    drawingRef.current = false;
+    activePointerIdRef.current = null;
+    strokePointsRef.current = [];
+    clearLiveLayer();
+    if (preStrokeUrlRef.current !== null) {
+      snapshotRef.current = preStrokeUrlRef.current || null;
+      paintSnapshot(snapshotRef.current);
+      preStrokeUrlRef.current = null;
     }
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
   };
 
   const handlePointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
     if (!active) return;
-    const canvas = canvasRef.current;
     const pt = getPoint(event);
-    if (!canvas || !pt) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    if (!pt) return;
 
+    const g = gestureRef.current;
+    if (g.activePointers.size === 0) {
+      g.startTime = Date.now();
+      g.maxPointers = 0;
+      g.movedTooFar = false;
+      g.origins.clear();
+    }
+    g.activePointers.add(event.pointerId);
+    g.origins.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    g.maxPointers = Math.max(g.maxPointers, g.activePointers.size);
+
+    if (g.activePointers.size >= 2) {
+      cancelActiveStroke();
+      return;
+    }
+
+    const canvas = canvasRef.current;
+    if (!canvas) return;
     event.preventDefault();
-    undoStackRef.current = [...undoStackRef.current.slice(-11), snapshotRef.current ?? ''];
-    redoStackRef.current = [];
-    setCanUndo(true);
-    setCanRedo((prev) => (prev ? false : prev));
-    strokeUsedEraserRef.current = tool === 'eraser';
     try {
       canvas.setPointerCapture(event.pointerId);
     } catch {
@@ -223,84 +303,119 @@ export function AnnotationOverlay({
     }
 
     drawingRef.current = true;
-    lastPointRef.current = pt;
+    activePointerIdRef.current = event.pointerId;
+    preStrokeUrlRef.current = snapshotRef.current ?? '';
+    strokeUsedEraserRef.current = tool === 'eraser';
+    strokePointsRef.current = [pt];
 
-    ctx.save();
-    applyStrokeStyle(ctx);
-    ctx.beginPath();
-    ctx.arc(pt.x, pt.y, ctx.lineWidth / 2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    if (tool === 'eraser') {
+      const ctx = canvas.getContext('2d');
+      if (ctx) paintPath(ctx, [pt], 26, '#000', 1, 'destination-out');
+    } else if (tool === 'highlighter') {
+      const liveCtx = liveCanvasRef.current?.getContext('2d');
+      if (liveCtx) {
+        clearLiveLayer();
+        paintPath(liveCtx, [pt], 18, HIGHLIGHTER_COLOR, 1, 'source-over');
+      }
+    } else {
+      const ctx = canvas.getContext('2d');
+      if (ctx) paintPath(ctx, [pt], 2.5, penColor, 0.94, 'source-over');
+    }
   };
 
   const handlePointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!active || !drawingRef.current) return;
-    const canvas = canvasRef.current;
+    const g = gestureRef.current;
+    const origin = g.origins.get(event.pointerId);
+    if (origin) {
+      const dist = Math.hypot(event.clientX - origin.x, event.clientY - origin.y);
+      if (dist > 14) g.movedTooFar = true;
+    }
+
+    if (!active || !drawingRef.current || activePointerIdRef.current !== event.pointerId) {
+      return;
+    }
+    if (g.activePointers.size >= 2) return;
+
     const pt = getPoint(event);
-    const prev = lastPointRef.current;
-    if (!canvas || !pt || !prev) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    const pts = strokePointsRef.current;
+    const prev = pts[pts.length - 1];
+    if (!pt || !prev) return;
+    pts.push(pt);
 
-    const midX = (prev.x + pt.x) / 2;
-    const midY = (prev.y + pt.y) / 2;
-
-    ctx.save();
-    applyStrokeStyle(ctx);
-    ctx.beginPath();
-    ctx.moveTo(prev.x, prev.y);
-    ctx.quadraticCurveTo(prev.x, prev.y, midX, midY);
-    ctx.lineTo(pt.x, pt.y);
-    ctx.stroke();
-    ctx.restore();
-
-    lastPointRef.current = pt;
+    if (tool === 'eraser') {
+      const ctx = canvasRef.current?.getContext('2d');
+      if (ctx) paintPath(ctx, [prev, pt], 26, '#000', 1, 'destination-out');
+    } else if (tool === 'highlighter') {
+      // Single clean highlighter ribbon at full opacity on live layer; composited
+      // ONCE at HIGHLIGHTER_ALPHA on pointerup so text ALWAYS stays crystal clear!
+      const liveCtx = liveCanvasRef.current?.getContext('2d');
+      if (liveCtx) {
+        clearLiveLayer();
+        paintPath(liveCtx, pts, 18, HIGHLIGHTER_COLOR, 1, 'source-over');
+      }
+    } else {
+      const ctx = canvasRef.current?.getContext('2d');
+      if (ctx) paintPath(ctx, [prev, pt], 2.5, penColor, 0.94, 'source-over');
+    }
   };
 
-  const finishStroke = (event: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!drawingRef.current) return;
+  const handlePointerEnd = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    const g = gestureRef.current;
+    g.activePointers.delete(event.pointerId);
+
+    const gesture = resolveMultiTouchTap(g);
+    if (gesture === 'undo') {
+      cancelActiveStroke();
+      handleUndo();
+      return;
+    }
+    if (gesture === 'redo') {
+      cancelActiveStroke();
+      handleRedo();
+      return;
+    }
+
+    if (!drawingRef.current || activePointerIdRef.current !== event.pointerId) return;
     drawingRef.current = false;
-    lastPointRef.current = null;
+    activePointerIdRef.current = null;
     try {
       event.currentTarget.releasePointerCapture(event.pointerId);
     } catch {
       // ignore
     }
+
+    const canvas = canvasRef.current;
+    const live = liveCanvasRef.current;
+    if (canvas && live && tool === 'highlighter') {
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = HIGHLIGHTER_ALPHA;
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.drawImage(live, 0, 0);
+        ctx.restore();
+      }
+      clearLiveLayer();
+    }
+
+    strokePointsRef.current = [];
+    const before = preStrokeUrlRef.current ?? '';
+    preStrokeUrlRef.current = null;
+
     const nextUrl = exportUrl(strokeUsedEraserRef.current);
     strokeUsedEraserRef.current = false;
+
+    if (before !== (nextUrl ?? '')) {
+      undoStackRef.current = [...undoStackRef.current.slice(-11), before];
+      redoStackRef.current = [];
+      setCanUndo(true);
+      setCanRedo(false);
+    }
+
     snapshotRef.current = nextUrl;
     const nonEmpty = Boolean(nextUrl);
     setHasInk((prev) => (prev === nonEmpty ? prev : nonEmpty));
-    onChange(nextUrl);
-  };
-
-  const handleUndo = () => {
-    const stack = undoStackRef.current;
-    if (stack.length === 0) return;
-    const previous = stack[stack.length - 1] ?? '';
-    undoStackRef.current = stack.slice(0, -1);
-    redoStackRef.current = [...redoStackRef.current.slice(-11), snapshotRef.current ?? ''];
-    setCanUndo(undoStackRef.current.length > 0);
-    setCanRedo(true);
-    const nextUrl = previous || null;
-    snapshotRef.current = nextUrl;
-    setHasInk(Boolean(nextUrl));
-    paintSnapshot(nextUrl);
-    onChange(nextUrl);
-  };
-
-  const handleRedo = () => {
-    const stack = redoStackRef.current;
-    if (stack.length === 0) return;
-    const next = stack[stack.length - 1] ?? '';
-    redoStackRef.current = stack.slice(0, -1);
-    undoStackRef.current = [...undoStackRef.current.slice(-11), snapshotRef.current ?? ''];
-    setCanUndo(true);
-    setCanRedo(redoStackRef.current.length > 0);
-    const nextUrl = next || null;
-    snapshotRef.current = nextUrl;
-    setHasInk(Boolean(nextUrl));
-    paintSnapshot(nextUrl);
     onChange(nextUrl);
   };
 
@@ -313,6 +428,7 @@ export function AnnotationOverlay({
     setCanRedo(false);
     snapshotRef.current = null;
     setHasInk(false);
+    clearLiveLayer();
     paintSnapshot(null);
     onChange(null);
   };
@@ -326,13 +442,19 @@ export function AnnotationOverlay({
         aria-label="Ink annotation layer over text"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
-        onPointerUp={finishStroke}
-        onPointerCancel={finishStroke}
+        onPointerUp={handlePointerEnd}
+        onPointerCancel={handlePointerEnd}
         className={`annotation-canvas absolute inset-0 z-10 h-full w-full ${
           active
             ? 'pointer-events-auto cursor-crosshair touch-none'
             : 'pointer-events-none'
         }`}
+      />
+      <canvas
+        ref={liveCanvasRef}
+        aria-hidden="true"
+        className="annotation-canvas pointer-events-none absolute inset-0 z-10 h-full w-full"
+        style={{ opacity: HIGHLIGHTER_ALPHA }}
       />
 
       {active && (
@@ -436,7 +558,7 @@ export function AnnotationOverlay({
           </button>
           <button
             type="button"
-            onClick={handleClear}
+            onClick={() => handleClear()}
             disabled={!hasInk}
             aria-label="Clear marks"
             className="flex h-9 min-h-[36px] w-9 min-w-[36px] items-center justify-center rounded-full border-0 bg-transparent"

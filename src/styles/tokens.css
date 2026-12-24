@@ -17,9 +17,17 @@
   --pen-blue: #2f54c4;
   --pen-blue-soft: #e6ecf9;
   --selection-bg: rgba(47, 108, 224, 0.2);
-  --highlighter: #e9f56a;
+  --highlighter: rgba(233, 245, 106, 0.58);
   --highlighter-text: #1f2120;
   --dot-grid: rgba(31, 33, 32, 0.14);
+
+  /* Cozy editorial text ink palette (light mode) */
+  --ink-slate: #5c6670;
+  --ink-terracotta: #b5543c;
+  --ink-sage: #2f7d64;
+  --ink-ocean: #2e5fa8;
+  --ink-plum: #7c4d7b;
+  --ink-amber: #a16b1f;
 
   /* Liquid glass surface, specular rim, hairline ring & soft shadows */
   --glass-bg: rgba(255, 255, 255, 0.74);
@@ -85,9 +93,17 @@
     --pen-blue: #7aa2f7;
     --pen-blue-soft: #1e283b;
     --selection-bg: rgba(122, 162, 247, 0.28);
-    --highlighter: #626b1c;
-    --highlighter-text: #f4f7dc;
+    --highlighter: rgba(212, 224, 72, 0.28);
+    --highlighter-text: #f6f8e8;
     --dot-grid: rgba(240, 242, 241, 0.14);
+
+    /* Cozy editorial text ink palette (dark mode) */
+    --ink-slate: #a4aeb8;
+    --ink-terracotta: #e08d76;
+    --ink-sage: #7ac9ad;
+    --ink-ocean: #86b0f5;
+    --ink-plum: #c999c7;
+    --ink-amber: #dfb266;
 
     --glass-bg: rgba(30, 34, 32, 0.78);
     --glass-border: rgba(255, 255, 255, 0.12);
@@ -117,9 +133,17 @@
   --pen-blue: #7aa2f7;
   --pen-blue-soft: #1e283b;
   --selection-bg: rgba(122, 162, 247, 0.28);
-  --highlighter: #626b1c;
-  --highlighter-text: #f4f7dc;
+  --highlighter: rgba(212, 224, 72, 0.28);
+  --highlighter-text: #f6f8e8;
   --dot-grid: rgba(240, 242, 241, 0.14);
+
+  /* Cozy editorial text ink palette (dark mode) */
+  --ink-slate: #a4aeb8;
+  --ink-terracotta: #e08d76;
+  --ink-sage: #7ac9ad;
+  --ink-ocean: #86b0f5;
+  --ink-plum: #c999c7;
+  --ink-amber: #dfb266;
 
   --glass-bg: rgba(30, 34, 32, 0.78);
   --glass-border: rgba(255, 255, 255, 0.12);

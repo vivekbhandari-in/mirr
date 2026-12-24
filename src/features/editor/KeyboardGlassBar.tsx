@@ -1,6 +1,9 @@
 import {
+  ArrowUpDown,
   Bold,
   CheckSquare,
+  ChevronDown,
+  ChevronUp,
   Code2,
   Highlighter,
   Italic,
@@ -16,25 +19,30 @@ import {
   Undo2,
 } from 'lucide-react';
 import { memo, useEffect, useRef, useState } from 'react';
-import type { BlockType } from './notionBlocks';
+import { COZY_INK_COLORS, type BlockType, type CozyInkColor } from './notionBlocks';
 
 interface KeyboardGlassBarProps {
   visible: boolean;
   keyboardOffset: number;
+  keyboardOpen: boolean;
   hasSelection: boolean;
   activeBlockType: BlockType;
   canUndo: boolean;
   drawOpen: boolean;
   annotateOpen: boolean;
+  arrangeMode: boolean;
   onUndo: () => void;
   onToggleDraw: () => void;
   onToggleAnnotate: () => void;
+  onToggleArrange: () => void;
   onTogglePrompts: () => void;
   onToggleSeal: () => void;
   onBlockType: (type: BlockType) => void;
   onInsertDivider: () => void;
   onInlineFormat: (cmd: 'bold' | 'italic' | 'underline' | 'strike' | 'code' | 'highlight') => void;
+  onTextColor: (color: CozyInkColor | null) => void;
   onDismissKeyboard: () => void;
+  onShowKeyboard: () => void;
 }
 
 const STYLE_OPTIONS: readonly { type: BlockType; label: string; weight: number }[] = [
@@ -45,30 +53,58 @@ const STYLE_OPTIONS: readonly { type: BlockType; label: string; weight: number }
   { type: 'p', label: 'Body', weight: 400 },
 ];
 
+function KeyboardToggleIcon({ open }: { open: boolean }) {
+  return (
+    <span className="relative inline-flex items-center justify-center" aria-hidden="true">
+      <Keyboard size={17} strokeWidth={1.75} />
+      {open ? (
+        <ChevronDown
+          size={10}
+          strokeWidth={2.5}
+          className="ml-[1px] translate-y-[1px]"
+          style={{ color: 'var(--muted)' }}
+        />
+      ) : (
+        <ChevronUp
+          size={10}
+          strokeWidth={2.5}
+          className="ml-[1px] -translate-y-[1px]"
+          style={{ color: 'var(--pen-blue)' }}
+        />
+      )}
+    </span>
+  );
+}
+
 /**
  * Pixel-crafted liquid-glass floating bottom bar riding directly above the
- * mobile virtual keyboard via visualViewport translateY offset.
+ * mobile virtual keyboard via rAF-coalesced visualViewport translate3d.
  *
- * - Idle state:           ( Aa  ↶ | +  ~blue | ⌨ )
- * - Text-selected state:  ( Aa  B  I  U  S  ~  </>  Highlighter | ⌨ )
+ * - Idle state:           ( Aa  ↶ | +  ~blue | ⌨▾ / ⌨▴ )
+ * - Text-selected state:  ( Aa  B  I  U  S  ~  </>  Highlight | ⌨▾ / ⌨▴ )
  */
 export const KeyboardGlassBar = memo(function KeyboardGlassBar({
   visible,
   keyboardOffset,
+  keyboardOpen,
   hasSelection,
   activeBlockType,
   canUndo,
   drawOpen,
   annotateOpen,
+  arrangeMode,
   onUndo,
   onToggleDraw,
   onToggleAnnotate,
+  onToggleArrange,
   onTogglePrompts,
   onToggleSeal,
   onBlockType,
   onInsertDivider,
   onInlineFormat,
+  onTextColor,
   onDismissKeyboard,
+  onShowKeyboard,
 }: KeyboardGlassBarProps) {
   const [menu, setMenu] = useState<'none' | 'style' | 'insert'>('none');
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -99,6 +135,15 @@ export const KeyboardGlassBar = memo(function KeyboardGlassBar({
 
   const bottomBase = keyboardOffset > 0 ? 10 : 16;
 
+  const handleKeyboardToggle = () => {
+    setMenu('none');
+    if (keyboardOpen) {
+      onDismissKeyboard();
+    } else {
+      onShowKeyboard();
+    }
+  };
+
   return (
     <div
       ref={containerRef}
@@ -112,12 +157,12 @@ export const KeyboardGlassBar = memo(function KeyboardGlassBar({
       }}
       className="fixed left-1/2 z-50 flex w-[min(430px,calc(100%-24px))] flex-col items-center gap-2"
     >
-      {/* Glass Style Menu (Aa) */}
+      {/* Glass Style Menu (Aa): Headings + Blocks + Cozy text colors */}
       {menu === 'style' && (
         <div
           role="menu"
           aria-label="Text styles"
-          className="glass-popover flex w-full flex-col gap-2 rounded-[22px] p-2.5"
+          className="glass-popover flex w-full flex-col gap-2.5 rounded-[22px] p-2.5"
         >
           <div className="flex items-center justify-between gap-1">
             {STYLE_OPTIONS.map((opt) => {
@@ -145,7 +190,9 @@ export const KeyboardGlassBar = memo(function KeyboardGlassBar({
               );
             })}
           </div>
+
           <div className="h-px w-full" style={{ backgroundColor: 'var(--line)' }} />
+
           <div className="grid grid-cols-4 gap-1">
             <button
               type="button"
@@ -206,6 +253,59 @@ export const KeyboardGlassBar = memo(function KeyboardGlassBar({
             >
               <Minus size={17} strokeWidth={1.85} aria-hidden="true" />
             </button>
+          </div>
+
+          <div className="h-px w-full" style={{ backgroundColor: 'var(--line)' }} />
+
+          {/* Cozy text color palette */}
+          <div className="flex items-center justify-between gap-1 px-1" role="group" aria-label="Text color">
+            <button
+              type="button"
+              role="menuitem"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                onTextColor(null);
+                setMenu('none');
+              }}
+              aria-label="Default text color"
+              title="Default"
+              className="ghost-btn flex h-9 min-h-[36px] min-w-[36px] flex-1 items-center justify-center rounded-full border-0 bg-transparent"
+            >
+              <span
+                aria-hidden="true"
+                className="flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-semibold"
+                style={{
+                  backgroundColor: 'var(--ink)',
+                  color: 'var(--card)',
+                }}
+              >
+                A
+              </span>
+            </button>
+            {COZY_INK_COLORS.map((swatch) => (
+              <button
+                key={swatch.id}
+                type="button"
+                role="menuitem"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  onTextColor(swatch.id);
+                  setMenu('none');
+                }}
+                aria-label={`${swatch.label} text color`}
+                title={swatch.label}
+                className="ghost-btn flex h-9 min-h-[36px] min-w-[36px] flex-1 items-center justify-center rounded-full border-0 bg-transparent"
+              >
+                <span
+                  aria-hidden="true"
+                  className="block h-5 w-5 rounded-full"
+                  style={{
+                    backgroundColor: swatch.cssVar,
+                    boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.14)',
+                  }}
+                />
+              </button>
+            ))}
           </div>
         </div>
       )}
@@ -301,6 +401,24 @@ export const KeyboardGlassBar = memo(function KeyboardGlassBar({
             <Highlighter size={14} strokeWidth={1.85} aria-hidden="true" />
             <span>Mark</span>
           </button>
+          <button
+            type="button"
+            role="menuitem"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              onToggleArrange();
+              setMenu('none');
+            }}
+            className="ghost-btn col-span-3 flex h-10 min-h-[40px] items-center justify-center gap-1.5 rounded-[14px] border-0 px-2 font-medium"
+            style={{
+              fontSize: 'var(--text-sm)',
+              backgroundColor: arrangeMode ? 'var(--pen-blue-soft)' : 'transparent',
+              color: arrangeMode ? 'var(--pen-blue)' : 'var(--ink)',
+            }}
+          >
+            <ArrowUpDown size={14} strokeWidth={1.85} aria-hidden="true" />
+            <span>{arrangeMode ? 'Done arranging' : 'Arrange blocks'}</span>
+          </button>
         </div>
       )}
 
@@ -394,15 +512,13 @@ export const KeyboardGlassBar = memo(function KeyboardGlassBar({
             <button
               type="button"
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => {
-                setMenu('none');
-                onDismissKeyboard();
-              }}
-              aria-label="Dismiss keyboard"
+              onClick={handleKeyboardToggle}
+              aria-label={keyboardOpen ? 'Hide keyboard' : 'Show keyboard'}
+              title={keyboardOpen ? 'Hide keyboard' : 'Show keyboard'}
               className="ghost-btn flex h-10 min-h-[40px] flex-1 items-center justify-center rounded-full border-0 bg-transparent"
               style={{ color: 'var(--ink)' }}
             >
-              <Keyboard size={18} strokeWidth={1.75} aria-hidden="true" />
+              <KeyboardToggleIcon open={keyboardOpen} />
             </button>
           </div>
         ) : (
@@ -517,15 +633,13 @@ export const KeyboardGlassBar = memo(function KeyboardGlassBar({
             <button
               type="button"
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => {
-                setMenu('none');
-                onDismissKeyboard();
-              }}
-              aria-label="Dismiss keyboard"
+              onClick={handleKeyboardToggle}
+              aria-label={keyboardOpen ? 'Hide keyboard' : 'Show keyboard'}
+              title={keyboardOpen ? 'Hide keyboard' : 'Show keyboard'}
               className="ghost-btn flex h-10 min-h-[40px] min-w-[36px] flex-1 items-center justify-center rounded-full border-0 bg-transparent"
               style={{ color: 'var(--ink)' }}
             >
-              <Keyboard size={17} strokeWidth={1.75} aria-hidden="true" />
+              <KeyboardToggleIcon open={keyboardOpen} />
             </button>
           </div>
         )}

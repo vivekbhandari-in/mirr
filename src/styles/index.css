@@ -281,7 +281,7 @@
   }
 }
 
-/* Organic chisel-tip lime-yellow highlighter marker sweep */
+/* Organic chisel-tip lime-yellow highlighter marker sweep (never hides text!) */
 .mark-highlight {
   background-image: linear-gradient(
     102deg,
@@ -291,38 +291,67 @@
     transparent 100%
   );
   background-repeat: no-repeat;
-  background-size: 100% 92%;
-  background-position: 0 55%;
+  background-size: 100% 88%;
+  background-position: 0 58%;
   color: var(--highlighter-text);
-  border-radius: 6px;
-  padding: 1px 5px;
+  border-radius: 5px;
+  padding: 0 4px;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
-  animation: mirr-marker-sweep 280ms var(--ease-out) both;
+  animation: mirr-marker-sweep 240ms var(--ease-out) both;
 }
 
 @keyframes mirr-marker-sweep {
   from {
-    background-size: 0% 92%;
+    background-size: 0% 88%;
   }
   to {
-    background-size: 100% 92%;
+    background-size: 100% 88%;
   }
 }
 
-/* Blend highlighter strokes gracefully over text on light mode */
+/* Cozy adaptive text ink colors (strictly allowlisted via data-ink) */
+.ink-slate,
+[data-ink='slate'] {
+  color: var(--ink-slate);
+}
+.ink-terracotta,
+[data-ink='terracotta'] {
+  color: var(--ink-terracotta);
+}
+.ink-sage,
+[data-ink='sage'] {
+  color: var(--ink-sage);
+}
+.ink-ocean,
+[data-ink='ocean'] {
+  color: var(--ink-ocean);
+}
+.ink-plum,
+[data-ink='plum'] {
+  color: var(--ink-plum);
+}
+.ink-amber,
+[data-ink='amber'] {
+  color: var(--ink-amber);
+}
+
+/* Keep ink annotations crisp and never obscure text in light OR dark mode */
 .annotation-canvas {
   mix-blend-mode: multiply;
+  opacity: 0.92;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) .annotation-canvas {
-    mix-blend-mode: screen;
+    mix-blend-mode: normal;
+    opacity: 0.58;
   }
 }
 
 :root[data-theme='dark'] .annotation-canvas {
-  mix-blend-mode: screen;
+  mix-blend-mode: normal;
+  opacity: 0.58;
 }
 
 /* Tactile dot-grid stationery paper for doodles & sketches */
@@ -560,6 +589,23 @@
   }
 }
 
+/* Calm, zero-jump doodle drawer enter animation */
+.doodle-drawer-enter {
+  transform-origin: center top;
+  animation: mirr-doodle-in 260ms var(--ease-drawer) both;
+}
+
+@keyframes mirr-doodle-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 /* Smooth panel crossfade when switching Write / Draw / Preview */
 .editor-mode-enter {
   animation: mirr-mode-in 240ms var(--ease-out) both;
@@ -641,6 +687,7 @@ details[open] .accordion-icon {
   .heading-popover,
   .glass-popover,
   .toolbar-morph,
+  .doodle-drawer-enter,
   .rich-check-box[data-checked='true'],
   .editor-mode-enter {
     animation: mirr-fade-only 200ms ease both !important;

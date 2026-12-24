@@ -59,13 +59,13 @@ export function HomeView({
 
   const doodlePreview = todaySketchDataUrl ? (
     <div
-      className="dot-grid-paper w-full overflow-hidden rounded-[14px] border p-2"
+      className="dot-grid-paper flex w-full items-center justify-center overflow-hidden rounded-[12px] border p-1.5"
       style={{ borderColor: 'var(--line)' }}
     >
       <img
         src={todaySketchDataUrl}
         alt="Saved doodle preview"
-        className="sketch-ink-layer max-h-[150px] w-full object-contain"
+        className="sketch-ink-layer max-h-[130px] w-auto max-w-full object-contain"
       />
     </div>
   ) : null;

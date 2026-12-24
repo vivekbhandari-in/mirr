@@ -15,7 +15,8 @@ interface RichPreviewProps {
  */
 function renderInline(text: string): ReactNode[] {
   const tokens: ReactNode[] = [];
-  const pattern = /(<u>[\s\S]*?<\/u>|`[^`]+`|~~[^~]+~~|==[^=]+==|\*\*[^*]+\*\*|\*[^*]+\*)/gi;
+  const pattern =
+    /(<span data-ink="(?:slate|terracotta|sage|ocean|plum|amber)">[\s\S]*?<\/span>|<u>[\s\S]*?<\/u>|`[^`]+`|~~[^~]+~~|==[^=]+==|\*\*[^*]+\*\*|\*[^*]+\*)/gi;
   let lastIndex = 0;
   let match: RegExpExecArray | null = pattern.exec(text);
   let keyIdx = 0;
@@ -25,7 +26,15 @@ function renderInline(text: string): ReactNode[] {
       tokens.push(text.slice(lastIndex, match.index));
     }
     const raw = match[0];
-    if (/^<u>/i.test(raw) && /<\/u>$/i.test(raw)) {
+    const spanMatch = /^<span data-ink="(slate|terracotta|sage|ocean|plum|amber)">([\s\S]*?)<\/span>$/i.exec(raw);
+    if (spanMatch) {
+      const color = (spanMatch[1] ?? '').toLowerCase();
+      tokens.push(
+        <span key={`ink-${keyIdx}`} data-ink={color} className={`ink-${color}`}>
+          {renderInline(spanMatch[2] ?? '')}
+        </span>,
+      );
+    } else if (/^<u>/i.test(raw) && /<\/u>$/i.test(raw)) {
       tokens.push(
         <u key={`u-${keyIdx}`} className="underline decoration-1 underline-offset-4">
           {raw.slice(3, -4)}

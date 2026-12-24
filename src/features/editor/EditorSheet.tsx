@@ -57,6 +57,7 @@ export function EditorSheet({
 }: EditorSheetProps) {
   const [drawOpen, setDrawOpen] = useState(initialMode === 'draw');
   const [annotateOpen, setAnnotateOpen] = useState(false);
+  const [arrangeMode, setArrangeMode] = useState(false);
   const [promptsOpen, setPromptsOpen] = useState(false);
   const [sealPickerOpen, setSealPickerOpen] = useState(false);
   const [tags, setTags] = useState<string[]>(initialEntry?.tags ?? []);
@@ -81,6 +82,7 @@ export function EditorSheet({
     hasSelection: false,
     activeBlockType: 'p',
     canUndo: false,
+    isFocused: false,
   });
 
   const editorRef = useRef<NotionEditorHandle | null>(null);
@@ -141,6 +143,7 @@ export function EditorSheet({
     lastSavedRef.current = undefined;
     setDrawOpen(initialMode === 'draw');
     setAnnotateOpen(false);
+    setArrangeMode(false);
     setPromptsOpen(false);
     setSealPickerOpen(false);
     setHasExistingEntry(Boolean(initialEntry));
@@ -172,9 +175,13 @@ export function EditorSheet({
     if (closingRef.current) return;
     closingRef.current = true;
     setAnnotateOpen(false);
+    setArrangeMode(false);
     editorRef.current?.flushPending();
     editorRef.current?.blur();
     const result = await autosave.flush();
+    if (date && lastSavedRef.current !== undefined) {
+      onEntrySaved(lastSavedRef.current, date);
+    }
     onClose({
       saved: result.ok,
       hadContent:
@@ -367,11 +374,17 @@ export function EditorSheet({
   const handleBarUndo = useCallback(() => editorRef.current?.undo(), []);
   const handleBarToggleDraw = useCallback(() => {
     setAnnotateOpen(false);
+    setArrangeMode(false);
     setDrawOpen((prev) => !prev);
   }, []);
   const handleBarToggleAnnotate = useCallback(() => {
     setDrawOpen(false);
+    setArrangeMode(false);
     setAnnotateOpen((prev) => !prev);
+  }, []);
+  const handleBarToggleArrange = useCallback(() => {
+    setAnnotateOpen(false);
+    setArrangeMode((prev) => !prev);
   }, []);
   const handleBarTogglePrompts = useCallback(() => setPromptsOpen((prev) => !prev), []);
   const handleBarToggleSeal = useCallback(() => setSealPickerOpen((prev) => !prev), []);
@@ -386,7 +399,13 @@ export function EditorSheet({
       editorRef.current?.inlineFormat(cmd),
     [],
   );
+  const handleBarTextColor = useCallback(
+    (color: 'slate' | 'terracotta' | 'sage' | 'ocean' | 'plum' | 'amber' | null) =>
+      editorRef.current?.applyTextColor(color),
+    [],
+  );
   const handleBarDismissKeyboard = useCallback(() => editorRef.current?.blur(), []);
+  const handleBarShowKeyboard = useCallback(() => editorRef.current?.focusLast(), []);
   const canDelete = hasExistingEntry || hasAnyContent;
   const displayDate = date ? formatDisplayDate(date) : '';
   const todayKey = getTodayKey();
@@ -613,6 +632,37 @@ export function EditorSheet({
             </div>
           )}
 
+          {arrangeMode && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="doodle-drawer-enter flex flex-none items-center justify-between gap-2 rounded-[14px] border px-3 py-1.5"
+              style={{
+                borderColor: 'var(--pen-blue-soft)',
+                backgroundColor: 'var(--pen-blue-soft)',
+              }}
+            >
+              <span
+                className="font-medium"
+                style={{ fontSize: 'var(--text-sm)', color: 'var(--pen-blue)' }}
+              >
+                Hold &amp; slide handles to arrange
+              </span>
+              <button
+                type="button"
+                onClick={() => setArrangeMode(false)}
+                className="min-h-[30px] rounded-full border-0 px-3 font-medium"
+                style={{
+                  backgroundColor: 'var(--card)',
+                  color: 'var(--ink)',
+                  fontSize: 'var(--text-sm)',
+                }}
+              >
+                Done
+              </button>
+            </div>
+          )}
+
           {/* Reorderable Doodle & Annotated Notion text sections */}
           {(() => {
             const doodleNode = drawOpen ? (
@@ -621,10 +671,10 @@ export function EditorSheet({
                 data-dragging={doodleDragY !== null}
                 style={
                   doodleDragY !== null
-                    ? { transform: `translateY(${doodleDragY}px) scale(1.01)` }
+                    ? { transform: `translateY(${doodleDragY}px)` }
                     : undefined
                 }
-                className="drag-item editor-mode-enter flex flex-none flex-col gap-1.5"
+                className="doodle-drawer-enter flex flex-none flex-col gap-1.5"
               >
                 <div className="flex items-center justify-between px-1">
                   <button
@@ -636,7 +686,7 @@ export function EditorSheet({
                   >
                     <GripVertical size={14} strokeWidth={1.75} aria-hidden="true" />
                     <span>
-                      Hold to move {sketchPosition === 'top' ? 'below text' : 'above text'}
+                      Move {sketchPosition === 'top' ? 'below text' : 'above text'}
                     </span>
                   </button>
                   <button
@@ -659,16 +709,16 @@ export function EditorSheet({
                 data-dragging={doodleDragY !== null}
                 style={
                   doodleDragY !== null
-                    ? { transform: `translateY(${doodleDragY}px) scale(1.01)` }
+                    ? { transform: `translateY(${doodleDragY}px)` }
                     : undefined
                 }
-                className="drag-item dot-grid-paper flex flex-none items-stretch gap-1 rounded-[18px] border p-2"
+                className="drag-item dot-grid-paper flex flex-none items-center gap-0.5 rounded-[16px] border p-1.5"
               >
                 <button
                   type="button"
                   onPointerDown={handleDoodleDragStart}
                   aria-label="Hold and slide doodle up or down"
-                  className="flex h-auto min-h-[44px] w-7 min-w-[28px] flex-none cursor-grab touch-none items-center justify-center rounded-[10px] border-0 bg-transparent p-0 opacity-45 hover:opacity-100 active:cursor-grabbing"
+                  className="flex h-9 min-h-[36px] w-7 min-w-[28px] flex-none cursor-grab touch-none items-center justify-center rounded-[10px] border-0 bg-transparent p-0 opacity-45 hover:opacity-100 active:cursor-grabbing"
                   style={{ color: 'var(--muted)' }}
                 >
                   <GripVertical size={15} strokeWidth={1.75} aria-hidden="true" />
@@ -677,19 +727,13 @@ export function EditorSheet({
                   type="button"
                   onClick={() => setDrawOpen(true)}
                   aria-label="Edit saved doodle"
-                  className="flex min-w-0 flex-1 flex-col gap-1.5 rounded-[12px] border-0 bg-transparent p-1 text-left"
+                  className="flex min-w-0 flex-1 items-center justify-center rounded-[10px] border-0 bg-transparent p-0"
                 >
                   <img
                     src={sketchDataUrl}
                     alt="Your saved doodle"
-                    className="sketch-ink-layer max-h-[200px] w-full rounded-[10px] object-contain"
+                    className="sketch-ink-layer max-h-[160px] w-auto max-w-full rounded-[8px] object-contain"
                   />
-                  <span
-                    className="px-1"
-                    style={{ fontSize: 'var(--text-sm)', color: 'var(--muted)' }}
-                  >
-                    Tap to draw · drag handle to move
-                  </span>
                 </button>
               </div>
             ) : null;
@@ -702,6 +746,7 @@ export function EditorSheet({
                   sessionKey={`notion-${sessionId}-${date ?? ''}`}
                   initialMarkdown={contentRef.current}
                   placeholder={placeholderText}
+                  arrangeMode={arrangeMode}
                   onChangeMarkdown={handleEditorMarkdownChange}
                   onSelectionStateChange={setSelectionState}
                 />
@@ -733,20 +778,25 @@ export function EditorSheet({
       <KeyboardGlassBar
         visible={open && !annotateOpen && !confirmDeleteOpen}
         keyboardOffset={keyboardOffset}
+        keyboardOpen={keyboardOffset > 0 || selectionState.isFocused}
         hasSelection={selectionState.hasSelection}
         activeBlockType={selectionState.activeBlockType}
         canUndo={selectionState.canUndo}
         drawOpen={drawOpen}
         annotateOpen={annotateOpen}
+        arrangeMode={arrangeMode}
         onUndo={handleBarUndo}
         onToggleDraw={handleBarToggleDraw}
         onToggleAnnotate={handleBarToggleAnnotate}
+        onToggleArrange={handleBarToggleArrange}
         onTogglePrompts={handleBarTogglePrompts}
         onToggleSeal={handleBarToggleSeal}
         onBlockType={handleBarBlockType}
         onInsertDivider={handleBarInsertDivider}
         onInlineFormat={handleBarInlineFormat}
+        onTextColor={handleBarTextColor}
         onDismissKeyboard={handleBarDismissKeyboard}
+        onShowKeyboard={handleBarShowKeyboard}
       />
 
       <ConfirmDialog

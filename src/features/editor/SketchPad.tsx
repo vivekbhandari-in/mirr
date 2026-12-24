@@ -1,6 +1,11 @@
 import { Eraser, Pen, Redo2, Trash2, Undo2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import {
+  createGestureState,
+  resolveMultiTouchTap,
+  trimCanvasToDataUrl,
+} from './canvasTrim';
 
 interface SketchPadProps {
   initialDataUrl?: string;
@@ -16,13 +21,21 @@ interface InkOption {
   color: string;
   alpha: number;
   widthBoost: number;
+  isHighlighter?: boolean;
 }
 
 const INK_OPTIONS: readonly InkOption[] = [
   { id: 'blue', label: 'Blue pen', color: '#3457a8', alpha: 1, widthBoost: 1 },
   { id: 'ink', label: 'Charcoal pen', color: '#1f2120', alpha: 1, widthBoost: 1 },
   { id: 'sage', label: 'Sage pen', color: '#3f9177', alpha: 1, widthBoost: 1 },
-  { id: 'highlighter', label: 'Highlighter', color: '#e9f56a', alpha: 0.62, widthBoost: 3.4 },
+  {
+    id: 'highlighter',
+    label: 'Highlighter',
+    color: '#e9f56a',
+    alpha: 0.42,
+    widthBoost: 3.4,
+    isHighlighter: true,
+  },
 ];
 
 const BRUSH_SIZES = [
@@ -33,21 +46,64 @@ const BRUSH_SIZES = [
 
 const ERASER_SIZE = 24;
 
+function drawSmoothStroke(
+  ctx: CanvasRenderingContext2D,
+  points: readonly { x: number; y: number }[],
+  size: number,
+  color: string,
+  alpha: number,
+  composite: GlobalCompositeOperation,
+) {
+  if (points.length === 0) return;
+  ctx.save();
+  ctx.globalCompositeOperation = composite;
+  ctx.globalAlpha = alpha;
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = size;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (points.length === 1) {
+    const p = points[0]!;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, size / 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+
+  ctx.beginPath();
+  ctx.moveTo(points[0]!.x, points[0]!.y);
+  for (let i = 1; i < points.length - 1; i += 1) {
+    const cur = points[i]!;
+    const next = points[i + 1]!;
+    ctx.quadraticCurveTo(cur.x, cur.y, (cur.x + next.x) / 2, (cur.y + next.y) / 2);
+  }
+  const last = points[points.length - 1]!;
+  ctx.lineTo(last.x, last.y);
+  ctx.stroke();
+  ctx.restore();
+}
+
 export function SketchPad({
   initialDataUrl,
-  heightClass = 'min-h-[220px] max-h-[340px]',
+  heightClass = 'h-[240px]',
   onChange,
 }: SketchPadProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const liveCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+
   const drawingRef = useRef(false);
-  const strokeUsedEraserRef = useRef(false);
-  const lastPointRef = useRef<{ x: number; y: number } | null>(null);
+  const activePointerIdRef = useRef<number | null>(null);
+  const strokePointsRef = useRef<{ x: number; y: number }[]>([]);
+  const preStrokeUrlRef = useRef<string | null>(null);
   const snapshotRef = useRef<string | null>(initialDataUrl ?? null);
   const logicalSizeRef = useRef<{ width: number; height: number }>({ width: 0, height: 0 });
-  const hasInkRef = useRef(Boolean(initialDataUrl));
   const undoStackRef = useRef<string[]>([]);
   const redoStackRef = useRef<string[]>([]);
+  const gestureRef = useRef(createGestureState());
 
   const [tool, setTool] = useState<ToolMode>('pen');
   const [ink, setInk] = useState<InkOption>(INK_OPTIONS[0]!);
@@ -56,6 +112,16 @@ export function SketchPad({
   const [canRedo, setCanRedo] = useState(false);
   const [hasInk, setHasInk] = useState(Boolean(initialDataUrl));
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+
+  const clearLiveLayer = useCallback(() => {
+    const live = liveCanvasRef.current;
+    const ctx = live?.getContext('2d');
+    if (!live || !ctx) return;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, live.width, live.height);
+    ctx.restore();
+  }, []);
 
   const paintSnapshot = useCallback((dataUrl: string | null) => {
     const canvas = canvasRef.current;
@@ -74,56 +140,40 @@ export function SketchPad({
     if (!dataUrl) return;
     const img = new Image();
     img.onload = () => {
-      // Only paint if this snapshot is still current
       if (snapshotRef.current !== dataUrl) return;
       ctx.save();
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1;
-      ctx.drawImage(img, 0, 0, width, height);
+      // Preserve natural aspect ratio when re-opening tightly cropped doodles
+      const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2));
+      const naturalW = img.naturalWidth / dpr;
+      const naturalH = img.naturalHeight / dpr;
+      const scale = Math.min(1, width / Math.max(1, naturalW), height / Math.max(1, naturalH));
+      const drawW = naturalW * scale;
+      const drawH = naturalH * scale;
+      const dx = Math.max(0, (width - drawW) / 2);
+      const dy = Math.max(0, (height - drawH) / 2);
+      ctx.drawImage(img, dx, dy, drawW, drawH);
       ctx.restore();
     };
     img.src = dataUrl;
   }, []);
 
-  const exportDataUrl = useCallback((checkBlank: boolean): string | null => {
-    const canvas = canvasRef.current;
-    if (!canvas || canvas.width === 0 || canvas.height === 0) return null;
-    try {
-      // Only run GPU->CPU getImageData readback after eraser strokes so pen
-      // strokes stay snappy on mobile devices.
-      if (checkBlank) {
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-          let hasVisible = false;
-          for (let i = 3; i < data.length; i += 64) {
-            if ((data[i] ?? 0) > 8) {
-              hasVisible = true;
-              break;
-            }
-          }
-          if (!hasVisible) return null;
-        }
-      }
-      return canvas.toDataURL('image/png');
-    } catch {
-      return null;
-    }
-  }, []);
-
-  // Size canvas accurately whenever container changes (handles sheet animation + orientation)
+  // Size both main and live-stroke canvases cleanly
   useEffect(() => {
     const canvas = canvasRef.current;
+    const live = liveCanvasRef.current;
     const container = containerRef.current;
-    if (!canvas || !container) return;
+    if (!canvas || !live || !container) return;
 
+    let rafId: number | null = null;
     const applySize = () => {
+      rafId = null;
       const rect = container.getBoundingClientRect();
       const width = Math.floor(rect.width);
       const height = Math.floor(rect.height);
       if (width <= 0 || height <= 0) return;
 
-      // Avoid wiping canvas when size hasn't actually changed!
       if (
         logicalSizeRef.current.width === width &&
         logicalSizeRef.current.height === height &&
@@ -133,47 +183,53 @@ export function SketchPad({
       }
 
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const currentData = snapshotRef.current;
-
       logicalSizeRef.current = { width, height };
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
 
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
+      for (const target of [canvas, live]) {
+        target.width = Math.round(width * dpr);
+        target.height = Math.round(height * dpr);
+        target.style.width = `${width}px`;
+        target.style.height = `${height}px`;
+        const ctx = target.getContext('2d');
+        if (ctx) {
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+        }
       }
 
-      if (currentData) {
-        paintSnapshot(currentData);
+      if (snapshotRef.current) {
+        paintSnapshot(snapshotRef.current);
       }
     };
 
+    const scheduleSize = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(applySize);
+    };
+
     applySize();
-
     if (typeof ResizeObserver !== 'undefined') {
-      const observer = new ResizeObserver(applySize);
+      const observer = new ResizeObserver(scheduleSize);
       observer.observe(container);
-      return () => observer.disconnect();
+      return () => {
+        if (rafId !== null) window.cancelAnimationFrame(rafId);
+        observer.disconnect();
+      };
     }
-
-    window.addEventListener('resize', applySize);
-    return () => window.removeEventListener('resize', applySize);
+    window.addEventListener('resize', scheduleSize);
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', scheduleSize);
+    };
   }, [paintSnapshot]);
 
-  // Sync external initialDataUrl ONLY when switching to a different saved sketch while idle
   useEffect(() => {
     if (drawingRef.current) return;
     if ((initialDataUrl ?? null) === snapshotRef.current) return;
 
     snapshotRef.current = initialDataUrl ?? null;
-    const nonEmpty = Boolean(initialDataUrl);
-    hasInkRef.current = nonEmpty;
-    setHasInk(nonEmpty);
+    setHasInk(Boolean(initialDataUrl));
     undoStackRef.current = [];
     redoStackRef.current = [];
     setCanUndo(false);
@@ -181,109 +237,7 @@ export function SketchPad({
     paintSnapshot(snapshotRef.current);
   }, [initialDataUrl, paintSnapshot]);
 
-  const getPoint = (event: React.PointerEvent<HTMLCanvasElement>) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return null;
-    const rect = canvas.getBoundingClientRect();
-    return {
-      x: event.clientX - rect.left,
-      y: event.clientY - rect.top,
-    };
-  };
-
-  const handlePointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
-    const canvas = canvasRef.current;
-    const pt = getPoint(event);
-    if (!canvas || !pt) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    event.preventDefault();
-    const before = snapshotRef.current ?? '';
-    const nextUndo = undoStackRef.current.slice(-11);
-    nextUndo.push(before);
-    undoStackRef.current = nextUndo;
-    redoStackRef.current = [];
-    setCanUndo(true);
-    setCanRedo((prev) => (prev ? false : prev));
-    strokeUsedEraserRef.current = tool === 'eraser';
-
-    try {
-      canvas.setPointerCapture(event.pointerId);
-    } catch {
-      // ignore on synthetic events
-    }
-
-    drawingRef.current = true;
-    lastPointRef.current = pt;
-
-    ctx.save();
-    ctx.globalCompositeOperation =
-      tool === 'eraser' ? 'destination-out' : 'source-over';
-    ctx.globalAlpha = tool === 'eraser' ? 1 : ink.alpha;
-    ctx.strokeStyle = ink.color;
-    ctx.fillStyle = ink.color;
-    const size = tool === 'eraser' ? ERASER_SIZE : brushSize * ink.widthBoost;
-    ctx.lineWidth = size;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-
-    ctx.beginPath();
-    ctx.arc(pt.x, pt.y, size / 2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  };
-
-  const handlePointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!drawingRef.current) return;
-    const canvas = canvasRef.current;
-    const pt = getPoint(event);
-    const prev = lastPointRef.current;
-    if (!canvas || !pt || !prev) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const midX = (prev.x + pt.x) / 2;
-    const midY = (prev.y + pt.y) / 2;
-
-    ctx.save();
-    ctx.globalCompositeOperation =
-      tool === 'eraser' ? 'destination-out' : 'source-over';
-    ctx.globalAlpha = tool === 'eraser' ? 1 : ink.alpha;
-    ctx.strokeStyle = ink.color;
-    ctx.lineWidth = tool === 'eraser' ? ERASER_SIZE : brushSize * ink.widthBoost;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.moveTo(prev.x, prev.y);
-    ctx.quadraticCurveTo(prev.x, prev.y, midX, midY);
-    ctx.lineTo(pt.x, pt.y);
-    ctx.stroke();
-    ctx.restore();
-
-    lastPointRef.current = pt;
-  };
-
-  const finishStroke = (event: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!drawingRef.current) return;
-    drawingRef.current = false;
-    lastPointRef.current = null;
-    try {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    } catch {
-      // ignore if already released
-    }
-
-    const nextUrl = exportDataUrl(strokeUsedEraserRef.current);
-    strokeUsedEraserRef.current = false;
-    snapshotRef.current = nextUrl;
-    const nonEmpty = Boolean(nextUrl);
-    hasInkRef.current = nonEmpty;
-    setHasInk((prev) => (prev === nonEmpty ? prev : nonEmpty));
-    onChange(nextUrl);
-  };
-
-  const handleUndo = () => {
+  const handleUndo = useCallback(() => {
     const stack = undoStackRef.current;
     if (stack.length === 0) return;
     const previous = stack[stack.length - 1] ?? '';
@@ -294,13 +248,12 @@ export function SketchPad({
     setCanRedo(true);
     const nextUrl = previous || null;
     snapshotRef.current = nextUrl;
-    hasInkRef.current = Boolean(nextUrl);
     setHasInk(Boolean(nextUrl));
     paintSnapshot(nextUrl);
     onChange(nextUrl);
-  };
+  }, [onChange, paintSnapshot]);
 
-  const handleRedo = () => {
+  const handleRedo = useCallback(() => {
     const stack = redoStackRef.current;
     if (stack.length === 0) return;
     const next = stack[stack.length - 1] ?? '';
@@ -311,9 +264,181 @@ export function SketchPad({
     setCanRedo(redoStackRef.current.length > 0);
     const nextUrl = next || null;
     snapshotRef.current = nextUrl;
-    hasInkRef.current = Boolean(nextUrl);
     setHasInk(Boolean(nextUrl));
     paintSnapshot(nextUrl);
+    onChange(nextUrl);
+  }, [onChange, paintSnapshot]);
+
+  const getPoint = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  };
+
+  const cancelActiveStroke = () => {
+    if (!drawingRef.current) return;
+    drawingRef.current = false;
+    activePointerIdRef.current = null;
+    strokePointsRef.current = [];
+    clearLiveLayer();
+    // Restore clean pre-stroke canvas so multi-touch/pinch leaves zero stray ink
+    if (preStrokeUrlRef.current !== null) {
+      snapshotRef.current = preStrokeUrlRef.current || null;
+      paintSnapshot(snapshotRef.current);
+      preStrokeUrlRef.current = null;
+    }
+  };
+
+  const handlePointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    const pt = getPoint(event);
+    if (!pt) return;
+
+    const g = gestureRef.current;
+    if (g.activePointers.size === 0) {
+      g.startTime = Date.now();
+      g.maxPointers = 0;
+      g.movedTooFar = false;
+      g.origins.clear();
+    }
+    g.activePointers.add(event.pointerId);
+    g.origins.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    g.maxPointers = Math.max(g.maxPointers, g.activePointers.size);
+
+    // 2nd or 3rd finger touched down → cancel any active single-finger stray mark!
+    if (g.activePointers.size >= 2) {
+      cancelActiveStroke();
+      return;
+    }
+
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    event.preventDefault();
+    try {
+      canvas.setPointerCapture(event.pointerId);
+    } catch {
+      // ignore synthetic events
+    }
+
+    drawingRef.current = true;
+    activePointerIdRef.current = event.pointerId;
+    preStrokeUrlRef.current = snapshotRef.current ?? '';
+    strokePointsRef.current = [pt];
+
+    if (tool === 'eraser') {
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        drawSmoothStroke(ctx, [pt], ERASER_SIZE, '#000', 1, 'destination-out');
+      }
+    } else if (ink.isHighlighter) {
+      const liveCtx = liveCanvasRef.current?.getContext('2d');
+      if (liveCtx) {
+        clearLiveLayer();
+        drawSmoothStroke(liveCtx, [pt], brushSize * ink.widthBoost, ink.color, 1, 'source-over');
+      }
+    } else {
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        drawSmoothStroke(ctx, [pt], brushSize * ink.widthBoost, ink.color, ink.alpha, 'source-over');
+      }
+    }
+  };
+
+  const handlePointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    const g = gestureRef.current;
+    const origin = g.origins.get(event.pointerId);
+    if (origin) {
+      const dist = Math.hypot(event.clientX - origin.x, event.clientY - origin.y);
+      if (dist > 14) g.movedTooFar = true;
+    }
+
+    if (!drawingRef.current || activePointerIdRef.current !== event.pointerId) return;
+    if (g.activePointers.size >= 2) return;
+
+    const pt = getPoint(event);
+    const pts = strokePointsRef.current;
+    const prev = pts[pts.length - 1];
+    if (!pt || !prev) return;
+
+    pts.push(pt);
+
+    if (tool === 'eraser') {
+      const ctx = canvasRef.current?.getContext('2d');
+      if (ctx) {
+        drawSmoothStroke(ctx, [prev, pt], ERASER_SIZE, '#000', 1, 'destination-out');
+      }
+    } else if (ink.isHighlighter) {
+      // Paint entire highlighter stroke at full opacity on live layer so overlapping
+      // segments NEVER stack into opaque yellow, then composite once on pointerup.
+      const liveCtx = liveCanvasRef.current?.getContext('2d');
+      if (liveCtx) {
+        clearLiveLayer();
+        drawSmoothStroke(liveCtx, pts, brushSize * ink.widthBoost, ink.color, 1, 'source-over');
+      }
+    } else {
+      const ctx = canvasRef.current?.getContext('2d');
+      if (ctx) {
+        drawSmoothStroke(ctx, [prev, pt], brushSize * ink.widthBoost, ink.color, ink.alpha, 'source-over');
+      }
+    }
+  };
+
+  const handlePointerEnd = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    const g = gestureRef.current;
+    g.activePointers.delete(event.pointerId);
+
+    const gesture = resolveMultiTouchTap(g);
+    if (gesture === 'undo') {
+      cancelActiveStroke();
+      handleUndo();
+      return;
+    }
+    if (gesture === 'redo') {
+      cancelActiveStroke();
+      handleRedo();
+      return;
+    }
+
+    if (!drawingRef.current || activePointerIdRef.current !== event.pointerId) return;
+    drawingRef.current = false;
+    activePointerIdRef.current = null;
+    try {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    } catch {
+      // ignore if already released
+    }
+
+    const canvas = canvasRef.current;
+    const live = liveCanvasRef.current;
+    if (canvas && live && ink.isHighlighter && tool === 'pen') {
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = ink.alpha;
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.drawImage(live, 0, 0);
+        ctx.restore();
+      }
+      clearLiveLayer();
+    }
+
+    strokePointsRef.current = [];
+    const before = preStrokeUrlRef.current ?? '';
+    preStrokeUrlRef.current = null;
+
+    // Auto-trim excess transparent whitespace so saved doodles sit snugly near text!
+    const nextUrl = canvas ? trimCanvasToDataUrl(canvas, 12) : null;
+    if (before !== (nextUrl ?? '')) {
+      undoStackRef.current = [...undoStackRef.current.slice(-11), before];
+      redoStackRef.current = [];
+      setCanUndo(true);
+      setCanRedo(false);
+    }
+
+    snapshotRef.current = nextUrl;
+    const nonEmpty = Boolean(nextUrl);
+    setHasInk((prev) => (prev === nonEmpty ? prev : nonEmpty));
     onChange(nextUrl);
   };
 
@@ -326,8 +451,8 @@ export function SketchPad({
     redoStackRef.current = [];
     setCanRedo(false);
     snapshotRef.current = null;
-    hasInkRef.current = false;
     setHasInk(false);
+    clearLiveLayer();
     paintSnapshot(null);
     onChange(null);
   };
@@ -345,7 +470,7 @@ export function SketchPad({
             className="font-serif-italic pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 select-none"
             style={{ fontSize: 'var(--text-base)', color: 'var(--muted)', opacity: 0.7 }}
           >
-            Doodle on the dot grid…
+            Doodle · 2-finger tap undo
           </span>
         )}
         <canvas
@@ -353,13 +478,19 @@ export function SketchPad({
           aria-label="Drawing canvas"
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
-          onPointerUp={finishStroke}
-          onPointerCancel={finishStroke}
+          onPointerUp={handlePointerEnd}
+          onPointerCancel={handlePointerEnd}
           className="sketch-ink-layer block h-full w-full cursor-crosshair touch-none"
+        />
+        <canvas
+          ref={liveCanvasRef}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full"
+          style={{ opacity: ink.alpha }}
         />
       </div>
 
-      {/* Compact minimal Notion-style drawing pill */}
+      {/* Compact minimal drawing pill */}
       <div
         role="toolbar"
         aria-label="Drawing tools"
@@ -466,10 +597,7 @@ export function SketchPad({
             disabled={!canUndo}
             aria-label="Undo stroke"
             className="ghost-btn flex h-9 min-h-[36px] w-9 min-w-[36px] items-center justify-center rounded-full border-0 bg-transparent"
-            style={{
-              color: 'var(--ink)',
-              opacity: canUndo ? 1 : 0.28,
-            }}
+            style={{ color: 'var(--ink)', opacity: canUndo ? 1 : 0.28 }}
           >
             <Undo2 size={15} strokeWidth={1.8} aria-hidden="true" />
           </button>
@@ -479,10 +607,7 @@ export function SketchPad({
             disabled={!canRedo}
             aria-label="Redo stroke"
             className="ghost-btn flex h-9 min-h-[36px] w-9 min-w-[36px] items-center justify-center rounded-full border-0 bg-transparent"
-            style={{
-              color: 'var(--ink)',
-              opacity: canRedo ? 1 : 0.28,
-            }}
+            style={{ color: 'var(--ink)', opacity: canRedo ? 1 : 0.28 }}
           >
             <Redo2 size={15} strokeWidth={1.8} aria-hidden="true" />
           </button>
@@ -492,10 +617,7 @@ export function SketchPad({
             disabled={!hasInk}
             aria-label="Clear drawing"
             className="ghost-btn flex h-9 min-h-[36px] w-9 min-w-[36px] items-center justify-center rounded-full border-0 bg-transparent"
-            style={{
-              color: 'var(--muted)',
-              opacity: hasInk ? 1 : 0.28,
-            }}
+            style={{ color: 'var(--muted)', opacity: hasInk ? 1 : 0.28 }}
           >
             <Trash2 size={15} strokeWidth={1.8} aria-hidden="true" />
           </button>
