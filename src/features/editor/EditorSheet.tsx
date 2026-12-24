@@ -465,12 +465,12 @@ export function EditorSheet({
         <div
           aria-hidden="true"
           className="mx-auto -mt-1 mb-1 h-[3.5px] w-9 flex-none rounded-full"
-          style={{ backgroundColor: 'rgba(31, 33, 32, 0.16)' }}
+          style={{ backgroundColor: 'color-mix(in srgb, var(--ink) 18%, transparent)' }}
         />
 
         <header
           aria-hidden={annotateOpen}
-          className={`grid flex-none grid-cols-[48px_1fr_48px] items-center text-center transition-opacity duration-150 ${
+          className={`grid flex-none grid-cols-[44px_1fr_44px] items-center text-center transition-opacity duration-150 ease-out ${
             annotateOpen ? 'pointer-events-none opacity-0' : 'opacity-100'
           }`}
         >
@@ -484,16 +484,16 @@ export function EditorSheet({
           </button>
 
           <div className="flex min-w-0 flex-col items-center">
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-0.5">
               {prevDate && (
                 <button
                   type="button"
                   aria-label="Previous page"
                   onClick={() => void handleTurnToDate(prevDate, 'prev')}
-                  className="ghost-btn flex h-7 min-h-[28px] w-7 min-w-[28px] items-center justify-center rounded-full border-0 bg-transparent"
+                  className="ghost-btn flex h-9 min-h-[36px] w-9 min-w-[36px] items-center justify-center rounded-full border-0 bg-transparent"
                   style={{ color: 'var(--muted)' }}
                 >
-                  <ChevronLeft size={15} strokeWidth={1.8} aria-hidden="true" />
+                  <ChevronLeft size={16} strokeWidth={1.85} aria-hidden="true" />
                 </button>
               )}
               <h2
@@ -507,10 +507,10 @@ export function EditorSheet({
                   type="button"
                   aria-label="Next page"
                   onClick={() => void handleTurnToDate(nextDate, 'next')}
-                  className="ghost-btn flex h-7 min-h-[28px] w-7 min-w-[28px] items-center justify-center rounded-full border-0 bg-transparent"
+                  className="ghost-btn flex h-9 min-h-[36px] w-9 min-w-[36px] items-center justify-center rounded-full border-0 bg-transparent"
                   style={{ color: 'var(--muted)' }}
                 >
-                  <ChevronRight size={15} strokeWidth={1.8} aria-hidden="true" />
+                  <ChevronRight size={16} strokeWidth={1.85} aria-hidden="true" />
                 </button>
               )}
             </div>
@@ -575,8 +575,12 @@ export function EditorSheet({
 
           {sealPickerOpen && (
             <div
-              className="editor-mode-enter flex flex-none flex-wrap items-center justify-between gap-3 rounded-[16px] border px-4 py-3"
-              style={{ borderColor: 'var(--line)', backgroundColor: 'var(--card-subtle)' }}
+              className="doodle-drawer-enter flex flex-none flex-wrap items-center justify-between gap-3 rounded-[18px] border px-4 py-3"
+              style={{
+                borderColor: 'var(--glass-border)',
+                backgroundColor: 'var(--card-subtle)',
+                boxShadow: 'var(--shadow-soft)',
+              }}
             >
               <div className="min-w-0">
                 <label
@@ -602,12 +606,8 @@ export function EditorSheet({
                     const val = event.target.value;
                     void handleSealChange(val ? val : null);
                   }}
-                  className="min-h-[40px] rounded-[12px] border px-3"
-                  style={{
-                    borderColor: 'var(--line)',
-                    backgroundColor: 'var(--card)',
-                    fontSize: 'var(--text-sm)',
-                  }}
+                  className="field-control min-h-[40px] rounded-[12px] px-3"
+                  style={{ fontSize: 'var(--text-sm)' }}
                 />
                 {sealedUntil && (
                   <button
@@ -627,7 +627,7 @@ export function EditorSheet({
             <div
               role="group"
               aria-label="Optional writing prompts"
-              className="editor-mode-enter no-scrollbar flex flex-none gap-1.5 overflow-x-auto pb-0.5 md:flex-wrap"
+              className="doodle-drawer-enter no-scrollbar flex flex-none gap-1.5 overflow-x-auto pb-0.5 md:flex-wrap"
             >
               {JOURNAL_PROMPTS.map((prompt) => {
                 const selected = autosave.promptId === prompt.id;

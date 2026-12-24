@@ -81,10 +81,9 @@ export function WelcomeSheet({ open, onComplete, onSkip }: WelcomeSheetProps) {
               maxLength={MAX_NAME_LENGTH + 5}
               aria-invalid={Boolean(nameError)}
               aria-describedby={nameError ? 'welcome-name-error' : undefined}
-              className="min-h-[50px] w-full rounded-[16px] border px-4 outline-none transition-colors duration-200"
+              className="field-control min-h-[50px] w-full rounded-[16px] px-4"
               style={{
-                backgroundColor: 'var(--bg)',
-                borderColor: nameError ? 'var(--ink)' : 'var(--line)',
+                borderColor: nameError ? 'var(--ink)' : undefined,
                 fontSize: 'var(--text-base)',
               }}
             />
@@ -133,12 +132,8 @@ export function WelcomeSheet({ open, onComplete, onSkip }: WelcomeSheetProps) {
                       type="time"
                       value={reminderTime}
                       onChange={(event) => setReminderTime(event.target.value)}
-                      className="min-h-[48px] rounded-[14px] border px-3"
-                      style={{
-                        borderColor: 'var(--line)',
-                        backgroundColor: 'var(--bg)',
-                        fontSize: 'var(--text-sm)',
-                      }}
+                      className="field-control min-h-[48px] rounded-[14px] px-3"
+                      style={{ fontSize: 'var(--text-sm)' }}
                     />
                   </label>
                   <p style={{ fontSize: 'var(--text-sm)', color: 'var(--muted)', lineHeight: 1.45 }}>

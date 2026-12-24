@@ -54,14 +54,13 @@ export function MonthCalendar({
           type="button"
           onClick={onPrevMonth}
           aria-label="Previous month"
-          className="ghost-btn flex items-center justify-center rounded-full border-0 bg-transparent"
-          style={{ color: 'var(--ink)' }}
+          className="glass-btn ghost-btn flex h-10 min-h-[40px] w-10 min-w-[40px] items-center justify-center rounded-full"
         >
-          <ChevronLeft size={20} strokeWidth={1.75} aria-hidden="true" />
+          <ChevronLeft size={18} strokeWidth={1.85} aria-hidden="true" />
         </button>
 
         <h2
-          className="font-medium tracking-[-0.01em]"
+          className="font-semibold tracking-[-0.015em]"
           style={{ fontSize: 'var(--text-base)', color: 'var(--ink)' }}
         >
           {monthLabel}
@@ -71,10 +70,9 @@ export function MonthCalendar({
           type="button"
           onClick={onNextMonth}
           aria-label="Next month"
-          className="ghost-btn flex items-center justify-center rounded-full border-0 bg-transparent"
-          style={{ color: 'var(--ink)' }}
+          className="glass-btn ghost-btn flex h-10 min-h-[40px] w-10 min-w-[40px] items-center justify-center rounded-full"
         >
-          <ChevronRight size={20} strokeWidth={1.75} aria-hidden="true" />
+          <ChevronRight size={18} strokeWidth={1.85} aria-hidden="true" />
         </button>
       </div>
 
@@ -106,14 +104,14 @@ export function MonthCalendar({
               className={`${!cell.hasEntry && !cell.isFuture ? 'ghost-btn' : ''} mx-auto flex h-11 min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-full border-0 font-normal tabular-nums`}
               style={{
                 backgroundColor: cell.hasEntry ? 'var(--ink)' : 'transparent',
-                color: cell.hasEntry ? 'var(--bg)' : 'var(--ink)',
+                color: cell.hasEntry ? 'var(--card)' : 'var(--ink)',
                 boxShadow:
                   !cell.hasEntry && cell.isToday
-                    ? 'inset 0 0 0 1px var(--muted)'
+                    ? 'inset 0 0 0 1.5px var(--sage)'
                     : 'none',
                 opacity: cell.isFuture ? 0.3 : 1,
                 fontSize: 'var(--text-sm)',
-                fontWeight: cell.hasEntry || cell.isToday ? 500 : 400,
+                fontWeight: cell.hasEntry || cell.isToday ? 600 : 400,
               }}
             >
               {cell.day}

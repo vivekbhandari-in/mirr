@@ -53,7 +53,7 @@ export function Sheet({
         }`}
         style={{
           backgroundColor: 'var(--card)',
-          borderColor: 'var(--line)',
+          borderColor: 'var(--glass-border)',
           boxShadow: 'var(--shadow-nav)',
           paddingTop: 'max(16px, env(safe-area-inset-top, 0px))',
           paddingBottom: 'max(20px, env(safe-area-inset-bottom, 0px))',

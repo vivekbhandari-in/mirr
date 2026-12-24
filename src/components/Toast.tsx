@@ -14,11 +14,13 @@ export function Toast({ message }: ToastProps) {
       style={{
         bottom: 'calc(92px + env(safe-area-inset-bottom, 0px))',
         backgroundColor: 'var(--ink)',
-        color: 'var(--bg)',
+        color: 'var(--card)',
         fontSize: 'var(--text-sm)',
         fontWeight: 500,
         opacity: visible ? 1 : 0,
-        transform: visible ? 'translate(-50%, 0) scale(1)' : 'translate(-50%, 10px) scale(0.96)',
+        transform: visible
+          ? 'translate3d(-50%, 0, 0) scale(1)'
+          : 'translate3d(-50%, 10px, 0) scale(0.96)',
         boxShadow: 'var(--shadow-nav)',
       }}
     >

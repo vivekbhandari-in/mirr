@@ -205,10 +205,9 @@ export function SettingsView({
               placeholder="you"
               aria-invalid={Boolean(nameError)}
               aria-describedby={nameError ? 'settings-name-error' : undefined}
-              className="min-h-[48px] w-[56%] rounded-[14px] border px-3.5 outline-none"
+              className="field-control min-h-[48px] w-[56%] rounded-[14px] px-3.5"
               style={{
-                borderColor: nameError ? 'var(--ink)' : 'var(--line)',
-                backgroundColor: 'var(--bg)',
+                borderColor: nameError ? 'var(--ink)' : undefined,
                 fontSize: 'var(--text-base)',
               }}
             />
@@ -254,13 +253,8 @@ export function SettingsView({
             onChange={(event) =>
               handleThemeChange(event.target.value as ThemePreference)
             }
-            className="min-h-[48px] rounded-[14px] border px-3.5 outline-none"
-            style={{
-              borderColor: 'var(--line)',
-              backgroundColor: 'var(--bg)',
-              color: 'var(--ink)',
-              fontSize: 'var(--text-base)',
-            }}
+            className="field-control min-h-[48px] rounded-[14px] px-3.5"
+            style={{ fontSize: 'var(--text-base)' }}
           >
             <option value="system">System</option>
             <option value="light">Light</option>
@@ -315,12 +309,8 @@ export function SettingsView({
               onChange={(event) =>
                 void onUpdateSettings({ reminderTime: event.target.value })
               }
-              className="min-h-[48px] rounded-[14px] border px-3.5 outline-none"
-              style={{
-                borderColor: 'var(--line)',
-                backgroundColor: 'var(--bg)',
-                fontSize: 'var(--text-base)',
-              }}
+              className="field-control min-h-[48px] rounded-[14px] px-3.5"
+              style={{ fontSize: 'var(--text-base)' }}
             />
           </div>
         )}
@@ -414,19 +404,17 @@ export function SettingsView({
           >
             <Download size={16} strokeWidth={1.8} aria-hidden="true" />
             <span>
-              {hasNativeInstallPrompt
-                ? 'Download app'
-                : installHelpOpen
-                  ? 'Hide install steps'
-                  : 'Download app'}
+              {installHelpOpen && !hasNativeInstallPrompt
+                ? 'Hide install steps'
+                : 'Download app'}
             </span>
           </button>
 
           {installHelpOpen && !hasNativeInstallPrompt && (
             <div
-              className="editor-mode-enter rounded-[14px] border px-4 py-3"
+              className="doodle-drawer-enter rounded-[16px] border px-4 py-3"
               style={{
-                borderColor: 'var(--line)',
+                borderColor: 'var(--glass-border)',
                 backgroundColor: 'var(--card-subtle)',
                 fontSize: 'var(--text-sm)',
                 color: 'var(--ink)',

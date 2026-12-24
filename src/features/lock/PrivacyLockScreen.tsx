@@ -151,8 +151,8 @@ export function PrivacyLockScreen({
               key={digit}
               type="button"
               onClick={() => appendDigit(digit)}
-              className="paper-card ghost-btn flex h-16 min-h-[64px] w-full items-center justify-center rounded-full font-medium tabular-nums"
-              style={{ fontSize: 'var(--text-lg)', color: 'var(--ink)' }}
+              className="glass-btn ghost-btn flex h-16 min-h-[64px] w-full items-center justify-center rounded-full font-medium tabular-nums"
+              style={{ fontSize: 'var(--text-lg)' }}
             >
               {digit}
             </button>
@@ -174,8 +174,8 @@ export function PrivacyLockScreen({
           <button
             type="button"
             onClick={() => appendDigit('0')}
-            className="paper-card ghost-btn flex h-16 min-h-[64px] w-full items-center justify-center rounded-full font-medium tabular-nums"
-            style={{ fontSize: 'var(--text-lg)', color: 'var(--ink)' }}
+            className="glass-btn ghost-btn flex h-16 min-h-[64px] w-full items-center justify-center rounded-full font-medium tabular-nums"
+            style={{ fontSize: 'var(--text-lg)' }}
           >
             0
           </button>

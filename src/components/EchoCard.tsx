@@ -19,7 +19,7 @@ export function EchoCard({ echo, onOpen }: EchoCardProps) {
       type="button"
       onClick={() => onOpen(echo.entry.date)}
       aria-label={`Read echo from ${echo.label}, ${shortDate}`}
-      className="paper-note-btn group flex w-full flex-col gap-2 rounded-[20px] px-5 py-4 text-left sm:px-6"
+      className="paper-note-btn group flex w-full flex-col gap-2 rounded-[22px] px-5 py-4 text-left sm:px-6"
     >
       <div className="flex w-full items-center justify-between gap-3">
         <span

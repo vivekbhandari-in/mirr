@@ -36,14 +36,13 @@ export function InstallBanner({
         <div className="flex min-w-0 items-start gap-3">
           <span
             aria-hidden="true"
-            className="mt-0.5 flex h-10 w-10 flex-none items-center justify-center rounded-full border"
+            className="mt-0.5 flex h-10 w-10 flex-none items-center justify-center rounded-full"
             style={{
-              borderColor: 'var(--line)',
-              color: 'var(--ink)',
-              backgroundColor: 'var(--bg)',
+              backgroundColor: 'var(--sage-soft)',
+              color: 'var(--sage)',
             }}
           >
-            <Smartphone size={18} strokeWidth={1.75} />
+            <Smartphone size={18} strokeWidth={1.8} />
           </span>
           <div className="min-w-0">
             <p
@@ -74,10 +73,10 @@ export function InstallBanner({
 
       {showSteps && !hasNativePrompt && (
         <div
-          className="mt-3 rounded-[16px] border px-4 py-3"
+          className="doodle-drawer-enter mt-3 rounded-[16px] border px-4 py-3"
           style={{
-            borderColor: 'var(--line)',
-            backgroundColor: 'var(--bg)',
+            borderColor: 'var(--glass-border)',
+            backgroundColor: 'var(--card-subtle)',
             fontSize: 'var(--text-sm)',
             color: 'var(--ink)',
             lineHeight: 1.55,

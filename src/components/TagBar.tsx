@@ -4,10 +4,10 @@ import { useState } from 'react';
 const PRESET_TAGS = ['Work', 'Health', 'Ideas', 'Life'] as const;
 
 const TAG_DOT_COLORS: Record<string, string> = {
-  Work: '#3457a8',
-  Health: '#3f9177',
-  Ideas: '#c4b82a',
-  Life: '#7f8582',
+  Work: 'var(--pen-blue)',
+  Health: 'var(--sage)',
+  Ideas: 'var(--ink-amber)',
+  Life: 'var(--ink-slate)',
 };
 
 interface TagBarProps {
@@ -72,10 +72,11 @@ export function TagBar({ tags, onChange }: TagBarProps) {
 
       {pickerOpen && (
         <div
-          className="editor-mode-enter flex flex-wrap items-center gap-1.5 rounded-[16px] border p-2"
+          className="heading-popover flex flex-wrap items-center gap-1.5 rounded-[18px] border p-2"
           style={{
-            borderColor: 'var(--line)',
+            borderColor: 'var(--glass-border)',
             backgroundColor: 'var(--card-subtle)',
+            boxShadow: 'var(--shadow-soft)',
           }}
         >
           {PRESET_TAGS.map((tag) => {
@@ -113,13 +114,18 @@ export function TagBar({ tags, onChange }: TagBarProps) {
               placeholder="Custom…"
               aria-label="Custom tag name"
               maxLength={16}
-              className="h-9 w-24 rounded-full border px-3 outline-none"
-              style={{
-                borderColor: 'var(--line)',
-                backgroundColor: 'var(--card)',
-                fontSize: 'var(--text-sm)',
-              }}
+              className="field-control h-9 w-24 rounded-full px-3"
+              style={{ fontSize: 'var(--text-sm)' }}
             />
+            {customTag.trim().length > 0 && (
+              <button
+                type="submit"
+                aria-label="Add custom tag"
+                className="primary-pill-btn flex h-9 min-h-[36px] w-9 min-w-[36px] items-center justify-center rounded-full"
+              >
+                <Plus size={14} strokeWidth={2.2} aria-hidden="true" />
+              </button>
+            )}
           </form>
         </div>
       )}

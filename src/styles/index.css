@@ -44,7 +44,7 @@
   }
 
   button:active:not(:disabled) {
-    transform: scale(0.96);
+    transform: scale(0.975);
   }
 
   button:disabled {
@@ -96,6 +96,10 @@
   color: var(--card);
   border: 1px solid transparent;
   box-shadow: 0 3px 10px rgba(20, 26, 23, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.primary-pill-btn:active:not(:disabled) {
+  transform: scale(0.985);
 }
 
 .paper-note-btn {
@@ -231,11 +235,12 @@
   }
 }
 
-/* Toast — interruptible slide & fade */
+/* Toast — interruptible slide & fade (GPU-only translate3d) */
 .toast-pill {
   transition:
-    opacity 260ms var(--ease-out),
-    transform 320ms var(--ease-drawer);
+    opacity 220ms var(--ease-out),
+    transform 260ms var(--ease-drawer);
+  will-change: transform, opacity;
 }
 
 /* Quiet breathing pulse ONLY while loading or actively saving */
@@ -637,6 +642,23 @@
     opacity: 1;
     transform: translateY(0);
   }
+}
+
+/* Crisp border for inputs & selects matching card hairline language */
+.field-control {
+  background-color: var(--card-subtle);
+  border: 1px solid var(--glass-border);
+  color: var(--ink);
+  transition:
+    border-color var(--duration-hover) ease,
+    background-color var(--duration-hover) ease;
+}
+
+.field-control:focus-visible {
+  border-color: var(--ink);
+  background-color: var(--card);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ink) 14%, transparent);
+  outline: none;
 }
 
 /* Smooth accordion disclosure indicator */

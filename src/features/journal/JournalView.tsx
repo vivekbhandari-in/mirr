@@ -166,12 +166,9 @@ export function JournalView({
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search your pages"
               aria-label="Search your pages"
-              className="min-h-[48px] w-full rounded-[16px] border py-0 pr-12 pl-11 outline-none"
+              className="field-control min-h-[48px] w-full rounded-[16px] py-0 pr-12 pl-11"
               style={{
-                backgroundColor: 'var(--card)',
-                borderColor: 'var(--glass-border)',
                 boxShadow: 'var(--shadow-soft)',
-                color: 'var(--ink)',
                 fontSize: 'var(--text-base)',
               }}
             />
