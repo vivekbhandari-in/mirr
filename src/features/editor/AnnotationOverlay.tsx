@@ -107,10 +107,17 @@ export function AnnotationOverlay({
   }, []);
 
   useEffect(() => {
+    if (!active && legacyErasedRef.current && legacyCanvasRef.current && onLegacyChange) {
+      legacyErasedRef.current = false;
+      const nextUrl = canvasHasVisibleInk(legacyCanvasRef.current)
+        ? legacyCanvasRef.current.toDataURL('image/png')
+        : null;
+      onLegacyChange(nextUrl);
+    }
     if (!active || tool !== 'eraser') {
       hideEraserDot();
     }
-  }, [active, tool, hideEraserDot]);
+  }, [active, tool, hideEraserDot, onLegacyChange]);
 
   // Paint legacy PNG annotations onto an erasable canvas while editing so even
   // older saved highlights/markers erase smoothly right under your finger.

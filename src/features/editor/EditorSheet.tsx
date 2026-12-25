@@ -213,7 +213,10 @@ export function EditorSheet({
     onClose({
       saved: result.ok,
       hadContent:
-        result.hadContent || Boolean(sketchRef.current) || Boolean(annotationRef.current),
+        result.hadContent ||
+        Boolean(sketchRef.current) ||
+        Boolean(annotationRef.current) ||
+        blockAnnotationsRef.current.length > 0,
     });
   };
 
@@ -238,6 +241,9 @@ export function EditorSheet({
     blockAnnotations?: BlockAnnotationRecord[] | null;
   }) => {
     if (!date) return;
+    // Always flush any buffered keystrokes before writing metadata so stale
+    // contentRef never overwrites just-typed text in IndexedDB.
+    editorRef.current?.flushPending();
     const nextTags = patch.tags !== undefined ? patch.tags : tagsRef.current;
     const nextSeal =
       patch.sealedUntil !== undefined ? patch.sealedUntil : sealedUntilRef.current;
@@ -267,6 +273,7 @@ export function EditorSheet({
       annotationDataUrl: nextAnnotation,
       blockAnnotations: nextBlockAnnotations,
     });
+    lastSavedRef.current = saved;
     setHasExistingEntry(Boolean(saved));
     onEntrySaved(saved, date);
   };
@@ -292,10 +299,12 @@ export function EditorSheet({
   const handleTagsChange = (nextTags: string[]) => {
     setTags(nextTags);
     tagsRef.current = nextTags;
+    editorRef.current?.flushPending();
     if (
       contentRef.current.trim().length > 0 ||
       Boolean(sketchRef.current) ||
-      Boolean(annotationRef.current)
+      Boolean(annotationRef.current) ||
+      blockAnnotationsRef.current.length > 0
     ) {
       void persistMeta({ tags: nextTags });
     }
@@ -304,10 +313,12 @@ export function EditorSheet({
   const handleSealChange = async (nextSealDate: string | null) => {
     setSealedUntil(nextSealDate);
     sealedUntilRef.current = nextSealDate;
+    editorRef.current?.flushPending();
     if (
       contentRef.current.trim().length > 0 ||
       Boolean(sketchRef.current) ||
-      Boolean(annotationRef.current)
+      Boolean(annotationRef.current) ||
+      blockAnnotationsRef.current.length > 0
     ) {
       await persistMeta({ sealedUntil: nextSealDate });
     }
@@ -393,6 +404,8 @@ export function EditorSheet({
     sealedUntilRef.current = null;
     setSketchDataUrl(null);
     sketchRef.current = null;
+    setSketchPosition('top');
+    sketchPositionRef.current = 'top';
     setAnnotationDataUrl(null);
     annotationRef.current = null;
     blockAnnotationsRef.current = [];
@@ -844,6 +857,7 @@ export function EditorSheet({
                     }
                   }}
                   onUndo={() => editorRef.current?.undo()}
+                  onRedo={() => editorRef.current?.redo()}
                   onDone={() => setAnnotateOpen(false)}
                 />
               </div>

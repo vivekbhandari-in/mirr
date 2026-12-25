@@ -39,7 +39,6 @@ export function isEntrySealed(
  */
 export function createEntriesService(database: MirrDatabase = db) {
   const queues = new Map<string, Promise<unknown>>();
-  const versions = new Map<string, number>();
 
   function enqueue<T>(date: string, task: () => Promise<T>): Promise<T> {
     const previous = queues.get(date) ?? Promise.resolve();
@@ -78,14 +77,7 @@ export function createEntriesService(database: MirrDatabase = db) {
   }
 
   async function saveEntry(input: SaveEntryInput): Promise<JournalEntry | null> {
-    const version = (versions.get(input.date) ?? 0) + 1;
-    versions.set(input.date, version);
-
     return enqueue(input.date, async () => {
-      if (versions.get(input.date) !== version) {
-        return getEntryByDate(input.date).then((entry) => entry ?? null);
-      }
-
       const existing = await database.entries
         .where('date')
         .equals(input.date)
@@ -178,9 +170,6 @@ export function createEntriesService(database: MirrDatabase = db) {
   }
 
   async function deleteEntry(date: string): Promise<void> {
-    const version = (versions.get(date) ?? 0) + 1;
-    versions.set(date, version);
-
     return enqueue(date, async () => {
       const existing = await database.entries.where('date').equals(date).first();
       if (existing) {
@@ -190,7 +179,6 @@ export function createEntriesService(database: MirrDatabase = db) {
   }
 
   async function clearAllEntries(): Promise<void> {
-    versions.clear();
     await database.entries.clear();
   }
 

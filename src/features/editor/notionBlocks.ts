@@ -107,7 +107,7 @@ export function sanitizeInlineHtml(raw: string): string {
 
   function cleanNode(node: Node): string {
     if (node.nodeType === Node.TEXT_NODE) {
-      return escapeHtml(node.textContent ?? '');
+      return escapeHtml((node.textContent ?? '').replace(/\u00a0/g, ' '));
     }
     if (node.nodeType !== Node.ELEMENT_NODE) {
       return '';

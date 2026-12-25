@@ -123,6 +123,10 @@ describe('notionBlocks converter', () => {
     expect(clean).toContain('<u><s>Both</s></u>');
   });
 
+  it('normalizes non-breaking spaces to ASCII spaces during sanitization', () => {
+    expect(sanitizeInlineHtml('hello\u00a0world&nbsp;!')).toBe('hello world !');
+  });
+
   it('serializes blank block document to empty string so empty rows are never stored', () => {
     const blocks = markdownToBlocks('');
     expect(blocksToMarkdown(blocks)).toBe('');

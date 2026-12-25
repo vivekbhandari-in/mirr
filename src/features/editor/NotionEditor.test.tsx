@@ -282,4 +282,59 @@ describe('NotionEditor', () => {
     expect(screen.getAllByRole('textbox')).toHaveLength(1);
     expect(screen.getAllByRole('textbox')[0]?.textContent).toBe('OneTwo');
   });
+
+  it('applies multi-block highlight and cozy text color cleanly without corrupting tags', () => {
+    const ref = createRef<NotionEditorHandle>();
+    const onChangeMarkdown = vi.fn();
+
+    render(
+      <NotionEditor
+        ref={ref}
+        sessionKey="multi-inline-test"
+        initialMarkdown={'==a== and ==b==\nPlain second line'}
+        placeholder="Write..."
+        onChangeMarkdown={onChangeMarkdown}
+      />,
+    );
+
+    const blocks = screen.getAllByRole('textbox');
+    act(() => {
+      selectAcrossElements(blocks[0]!, blocks[1]!);
+      ref.current?.inlineFormat('highlight');
+    });
+
+    // Must merge nested marks cleanly into one valid Markdown highlight (never ====)
+    expect(onChangeMarkdown).toHaveBeenLastCalledWith(
+      '==a and b==\n==Plain second line==',
+    );
+
+    // Multi-block cozy text color keeps both blocks separate and colored
+    const updated = screen.getAllByRole('textbox');
+    act(() => {
+      selectAcrossElements(updated[0]!, updated[1]!);
+      ref.current?.applyTextColor('sage');
+    });
+
+    expect(screen.getAllByRole('textbox')).toHaveLength(2);
+    expect(onChangeMarkdown.mock.calls.at(-1)?.[0]).toContain('<span data-ink="sage">');
+  });
+
+  it('prevents Tab from moving focus out of the editor block', () => {
+    render(
+      <NotionEditor
+        sessionKey="tab-test"
+        initialMarkdown={'Keep focus'}
+        placeholder="Write..."
+        onChangeMarkdown={vi.fn()}
+      />,
+    );
+
+    const block = screen.getByRole('textbox');
+    const event = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    act(() => {
+      block.focus();
+      block.dispatchEvent(event);
+    });
+    expect(event.defaultPrevented).toBe(true);
+  });
 });

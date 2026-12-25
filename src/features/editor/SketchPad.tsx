@@ -144,13 +144,18 @@ export function SketchPad({
       ctx.save();
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1;
-      // Preserve natural aspect ratio when re-opening tightly cropped doodles
-      const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2));
-      const naturalW = img.naturalWidth / dpr;
-      const naturalH = img.naturalHeight / dpr;
-      const scale = Math.min(1, width / Math.max(1, naturalW), height / Math.max(1, naturalH));
-      const drawW = naturalW * scale;
-      const drawH = naturalH * scale;
+      // Fit cleanly inside the canvas while preserving aspect ratio across 1x/2x/3x screens
+      const naturalW = Math.max(1, img.naturalWidth);
+      const naturalH = Math.max(1, img.naturalHeight);
+      const pad = 16;
+      const maxW = Math.max(1, width - pad);
+      const maxH = Math.max(1, height - pad);
+      const dprScale = Math.max(1, Math.min(window.devicePixelRatio || 1, 2));
+      const desiredW = naturalW / dprScale;
+      const desiredH = naturalH / dprScale;
+      const scale = Math.min(1, maxW / desiredW, maxH / desiredH);
+      const drawW = desiredW * scale;
+      const drawH = desiredH * scale;
       const dx = Math.max(0, (width - drawW) / 2);
       const dy = Math.max(0, (height - drawH) / 2);
       ctx.drawImage(img, dx, dy, drawW, drawH);

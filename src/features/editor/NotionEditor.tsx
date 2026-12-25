@@ -261,7 +261,12 @@ const EditableBlock = memo(function EditableBlock({
   const meta = getBlockClassAndStyle(block.type, block.checked);
   // Keep the daily whisper prompt ONLY on the very first empty block when nothing is written.
   // Never repeat it on new empty lines after pressing Enter!
-  const isEmptyBlock = block.html.replace(/<br\s*\/?>/gi, '').trim().length === 0;
+  const isEmptyBlock =
+    block.html
+      .replace(/<br\s*\/?>/gi, '')
+      .replace(/&nbsp;/gi, '')
+      .replace(/\u00a0/g, '')
+      .trim().length === 0;
   const showPlaceholder =
     isEmptyBlock && (isOnlyBlock || block.type !== 'p');
   const placeholderText = block.type === 'p' ? fallbackPlaceholder : meta.placeholder;
@@ -374,7 +379,32 @@ const EditableBlock = memo(function EditableBlock({
 });
 
 function isHtmlEmpty(html: string): boolean {
-  return html.replace(/<br\s*\/?>/gi, '').trim().length === 0;
+  return (
+    html
+      .replace(/<br\s*\/?>/gi, '')
+      .replace(/&nbsp;/gi, '')
+      .replace(/\u00a0/g, '')
+      .trim().length === 0
+  );
+}
+
+function isWholeHtmlWrappedInTag(html: string, tagName: 'mark' | 'code'): string | null {
+  if (!html || typeof DOMParser === 'undefined') return null;
+  const doc = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html');
+  const root = doc.body.firstElementChild;
+  if (!root) return null;
+  const meaningful = Array.from(root.childNodes).filter(
+    (n) => !(n.nodeType === Node.TEXT_NODE && (n.textContent ?? '').length === 0),
+  );
+  if (meaningful.length !== 1) return null;
+  const only = meaningful[0]!;
+  if (
+    only.nodeType === Node.ELEMENT_NODE &&
+    (only as HTMLElement).tagName.toLowerCase() === tagName
+  ) {
+    return sanitizeInlineHtml((only as HTMLElement).innerHTML);
+  }
+  return null;
 }
 
 function focusElAtEnd(el: HTMLDivElement | null | undefined) {
@@ -877,11 +907,18 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
       }
       emitDirtyRef.current = false;
       blocksRef.current = previous;
+      const focusTarget =
+        (activeId && previous.find((b) => b.id === activeId && b.type !== 'divider')) ||
+        previous.find((b) => b.type !== 'divider');
+      if (focusTarget) {
+        setActiveId(focusTarget.id);
+        pendingFocusRef.current = { id: focusTarget.id, mode: 'end' };
+      }
       setDomSyncVersion((v) => v + 1);
       setBlocks(previous);
       onChangeMarkdownRef.current(blocksToMarkdown(previous));
       notifyAnnotations(previous);
-    }, [notifyAnnotations]);
+    }, [activeId, notifyAnnotations]);
 
     const handleRedo = useCallback(() => {
       const stack = redoStackRef.current;
@@ -897,11 +934,18 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
       }
       emitDirtyRef.current = false;
       blocksRef.current = next;
+      const focusTarget =
+        (activeId && next.find((b) => b.id === activeId && b.type !== 'divider')) ||
+        next.find((b) => b.type !== 'divider');
+      if (focusTarget) {
+        setActiveId(focusTarget.id);
+        pendingFocusRef.current = { id: focusTarget.id, mode: 'end' };
+      }
       setDomSyncVersion((v) => v + 1);
       setBlocks(next);
       onChangeMarkdownRef.current(blocksToMarkdown(next));
       notifyAnnotations(next);
-    }, [notifyAnnotations]);
+    }, [activeId, notifyAnnotations]);
 
     const handleBlockFocus = useCallback((id: string) => {
       setActiveId((prev) => (prev === id ? prev : id));
@@ -1027,10 +1071,10 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
             };
             const next = [...current];
             next[idx] = converted;
-            pendingFocusRef.current =
-              remainingHtml.length > 0
-                ? { id: converted.id, mode: 'offset', offset: 0 }
-                : { id: converted.id, mode: 'end' };
+            // Same contentEditable DOM node stays mounted — restore caret immediately
+            // so fast typing right after "[] " never gets pulled back to 0 by rAF.
+            focusElAtOffset(el, 0);
+            pendingFocusRef.current = null;
             commitBlocks(next, true, true);
             return;
           }
@@ -1108,6 +1152,10 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
         const block = current[idx]!;
         const plain = event.currentTarget.textContent ?? '';
 
+        if (event.key === 'Tab') {
+          event.preventDefault();
+          return;
+        }
         if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
           event.preventDefault();
           if (event.shiftKey) {
@@ -1396,35 +1444,38 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
     const applyInlineCommand = useCallback(
       (cmd: InlineFormatCmd) => {
         const selection = window.getSelection();
-        const isMultiBlock =
-          Boolean(selection && selection.rangeCount > 0 && !selection.isCollapsed) &&
-          getBlockIdsForSelection(blocksRef.current, blockElsRef.current, activeId).length > 1;
+        const selectedIds =
+          selection && selection.rangeCount > 0 && !selection.isCollapsed
+            ? getBlockIdsForSelection(blocksRef.current, blockElsRef.current, activeId)
+            : [];
+        const isMultiBlock = selectedIds.length > 1;
 
         if ((cmd === 'highlight' || cmd === 'code') && isMultiBlock) {
-          // Wrap each selected block's content cleanly instead of wrapping across
-          // block boundaries (which would corrupt contentEditable structure).
-          const selectedIds = getBlockIdsForSelection(
-            blocksRef.current,
-            blockElsRef.current,
-            activeId,
-          );
+          // Wrap/unwrap each selected block cleanly using DOM parsing so
+          // "<mark>a</mark> and <mark>b</mark>" is never broken by a greedy regex.
           const tag = cmd === 'highlight' ? 'mark' : 'code';
           const cls = cmd === 'highlight' ? 'mark-highlight' : 'inline-code';
+          const targetSet = new Set(selectedIds);
+          const allWrapped = blocksRef.current
+            .filter((b) => targetSet.has(b.id) && b.type !== 'divider' && !isHtmlEmpty(b.html))
+            .every((b) => isWholeHtmlWrappedInTag(b.html, tag) !== null);
           const next = blocksRef.current.map((b) => {
-            if (!selectedIds.includes(b.id) || b.type === 'divider' || isHtmlEmpty(b.html)) {
+            if (!targetSet.has(b.id) || b.type === 'divider' || isHtmlEmpty(b.html)) {
               return b;
             }
-            const alreadyWrapped = new RegExp(`^<${tag}\\b[^>]*>([\\s\\S]*)</${tag}>$`, 'i').exec(
-              b.html.trim(),
-            );
-            return {
-              ...b,
-              html: alreadyWrapped
-                ? alreadyWrapped[1] ?? ''
-                : `<${tag} class="${cls}">${b.html}</${tag}>`,
-            };
+            const unwrapped = isWholeHtmlWrappedInTag(b.html, tag);
+            if (allWrapped && unwrapped !== null) {
+              return { ...b, html: unwrapped };
+            }
+            if (unwrapped !== null) {
+              return b;
+            }
+            const stripped = b.html
+              .replace(new RegExp(`<${tag}\\b[^>]*>`, 'gi'), '')
+              .replace(new RegExp(`</${tag}>`, 'gi'), '');
+            return { ...b, html: `<${tag} class="${cls}">${stripped}</${tag}>` };
           });
-          commitBlocks(next);
+          commitBlocks(next, true, true);
           return;
         }
 
@@ -1444,6 +1495,26 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
         } else {
           document.execCommand(cmd);
         }
+
+        if (isMultiBlock) {
+          // After multi-block execCommand, sync ALL selected blocks into React state
+          // so blocks 2..N are never silently dropped on save!
+          const targetSet = new Set(selectedIds);
+          const next = blocksRef.current.map((b) => {
+            if (!targetSet.has(b.id) || b.type === 'divider') return b;
+            const bEl = blockElsRef.current.get(b.id);
+            if (!bEl) return b;
+            const cleanHtml = sanitizeInlineHtml(bEl.innerHTML);
+            return {
+              ...b,
+              html: cleanHtml,
+              strokes: isHtmlEmpty(cleanHtml) ? undefined : b.strokes,
+            };
+          });
+          commitBlocks(next);
+          return;
+        }
+
         handleBlockInput(targetId, el);
       },
       [activeId, commitBlocks, resolveTargetBlock, handleBlockInput],
@@ -1451,6 +1522,35 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
 
     const applyTextColor = useCallback(
       (color: CozyInkColor | null) => {
+        const selection = window.getSelection();
+        const selectedIds =
+          selection && selection.rangeCount > 0 && !selection.isCollapsed
+            ? getBlockIdsForSelection(blocksRef.current, blockElsRef.current, activeId)
+            : [];
+
+        // Cross-block color application: update each block cleanly without
+        // calling range.extractContents() across separate contentEditable nodes.
+        if (selectedIds.length > 1) {
+          const targetSet = new Set(selectedIds);
+          const next = blocksRef.current.map((b) => {
+            if (!targetSet.has(b.id) || b.type === 'divider' || isHtmlEmpty(b.html)) {
+              return b;
+            }
+            const stripped = b.html.replace(
+              /<span[^>]*data-ink="[^"]*"[^>]*>([\s\S]*?)<\/span>/gi,
+              '$1',
+            );
+            return {
+              ...b,
+              html: color
+                ? `<span data-ink="${color}" class="ink-${color}">${stripped}</span>`
+                : stripped,
+            };
+          });
+          commitBlocks(next, true, true);
+          return;
+        }
+
         const target = resolveTargetBlock();
         if (!target) return;
         const { id: targetId, el } = target;
@@ -1458,7 +1558,6 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
         if (document.activeElement !== el) {
           el.focus();
         }
-        const selection = window.getSelection();
         const hasRange =
           selection &&
           selection.rangeCount > 0 &&
@@ -1467,7 +1566,6 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
 
         if (hasRange && selection) {
           const range = selection.getRangeAt(0);
-          // Unwrap any existing data-ink span ancestor if resetting or toggling
           let cur: Node | null = range.commonAncestorContainer;
           let existing: HTMLElement | null = null;
           while (cur && cur !== el) {
@@ -1506,7 +1604,7 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
             /<span[^>]*data-ink="[^"]*"[^>]*>([\s\S]*?)<\/span>/gi,
             '$1',
           );
-          if (color && stripped.replace(/<br\s*\/?>/gi, '').trim().length > 0) {
+          if (color && !isHtmlEmpty(stripped)) {
             el.innerHTML = `<span data-ink="${color}" class="ink-${color}">${stripped}</span>`;
           } else {
             el.innerHTML = stripped;
@@ -1514,7 +1612,7 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
         }
         handleBlockInput(targetId, el);
       },
-      [resolveTargetBlock, handleBlockInput],
+      [activeId, commitBlocks, resolveTargetBlock, handleBlockInput],
     );
 
     const focusLastBlock = useCallback(() => {

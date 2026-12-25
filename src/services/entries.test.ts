@@ -62,6 +62,29 @@ describe('entries service', () => {
     expect(await service.getAllEntries()).toHaveLength(1);
   });
 
+  it('preserves distinct fields when partial saves overlap in flight', async () => {
+    const pText = service.saveEntry({ date: '2026-12-25', content: 'Fresh text' });
+    const pSketch = service.saveEntry({
+      date: '2026-12-25',
+      content: 'Fresh text',
+      sketchDataUrl: 'data:image/png;base64,sketch123',
+      tags: ['Morning'],
+    });
+    const pTag = service.saveEntry({
+      date: '2026-12-25',
+      content: 'Fresh text',
+      sealedUntil: '2027-01-01',
+    });
+
+    await Promise.all([pText, pSketch, pTag]);
+
+    const saved = await service.getEntryByDate('2026-12-25');
+    expect(saved?.content).toBe('Fresh text');
+    expect(saved?.sketchDataUrl).toBe('data:image/png;base64,sketch123');
+    expect(saved?.tags).toEqual(['Morning']);
+    expect(saved?.sealedUntil).toBe('2027-01-01');
+  });
+
   it('serializes delete after save so a stale save cannot resurrect a deleted entry', async () => {
     const savePromise = service.saveEntry({ date: '2026-12-23', content: 'temp' });
     const deletePromise = service.deleteEntry('2026-12-23');
