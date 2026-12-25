@@ -11,17 +11,24 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: false, // Controlled explicitly by useAppUpdater for reliable mobile updates
-      includeAssets: ['icons/favicon.svg', 'icons/apple-touch-icon.png'],
+      includeAssets: [
+        'icons/favicon.svg',
+        'icons/favicon-64.png',
+        'icons/apple-touch-icon.png',
+        'icons/icon-192.png',
+        'icons/icon-512.png',
+        'icons/icon-maskable-512.png',
+      ],
       manifest: {
         id: '/',
         name: 'MIRR',
         short_name: 'MIRR',
         description:
           'A private, minimalist local-first journal. Meet yourself on every page.',
-        theme_color: '#E9ECEA',
-        background_color: '#E9ECEA',
+        theme_color: '#E7E9E8',
+        background_color: '#E7E9E8',
         display: 'standalone',
-        orientation: 'portrait-primary',
+        orientation: 'any',
         start_url: '/',
         scope: '/',
         icons: [

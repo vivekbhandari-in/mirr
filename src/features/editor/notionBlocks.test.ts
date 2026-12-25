@@ -60,6 +60,23 @@ describe('notionBlocks converter', () => {
     expect(detectBlockShortcut('regular text')).toBeNull();
   });
 
+  it('only triggers multi-word heading shortcut when caret is right after prefix', () => {
+    expect(detectBlockShortcut('# Title', 2)).toEqual({
+      type: 'h1',
+      remainder: 'Title',
+      prefixLength: 2,
+    });
+    expect(detectBlockShortcut('## Section', 3)).toEqual({
+      type: 'h2',
+      remainder: 'Section',
+      prefixLength: 3,
+    });
+    // Pressing Space in the middle or end of "# hello world" must NOT re-trigger
+    expect(detectBlockShortcut('# hello world', 8)).toBeNull();
+    expect(detectBlockShortcut('# hello world', 13)).toBeNull();
+    expect(detectBlockShortcut('hello world', 5)).toBeNull();
+  });
+
   it('sanitizes unsafe HTML while preserving safe inline formatting', () => {
     const dirty =
       '<script>alert(1)</script><b onclick="x()">Hi</b> <mark>glow</mark> <u>line</u> <s>old</s> <code>fn()</code> <span data-ink="sage">leaf</span> <span data-ink="evil">bad</span>';

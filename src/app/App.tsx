@@ -175,8 +175,17 @@ export function App() {
 
   const editorOpen = editorDate !== null;
   const welcomeOpen = loaded && !settings.hasSeenWelcome;
+  const editorFlushRef = useRef<(() => Promise<void>) | null>(null);
+  const registerEditorFlush = useCallback((handler: (() => Promise<void>) | null) => {
+    editorFlushRef.current = handler;
+  }, []);
+  const flushBeforeUpdate = useCallback(async () => {
+    if (editorFlushRef.current) {
+      await editorFlushRef.current();
+    }
+  }, []);
   const installPrompt = useInstallPrompt(settings.installPromptDismissed);
-  const appUpdater = useAppUpdater(editorOpen);
+  const appUpdater = useAppUpdater(editorOpen, flushBeforeUpdate);
 
   useEffect(() => {
     if (!loaded || activeTab !== 'home' || editorOpen || welcomeOpen || isLocked) {
@@ -425,6 +434,7 @@ export function App() {
         onEntrySaved={handleEntrySaved}
         onDeleteEntry={handleDeleteEntry}
         onNavigateDate={(dateKey) => openEditor(dateKey, editorInitialMode)}
+        registerFlushHandler={registerEditorFlush}
         onClose={handleEditorClose}
       />
 

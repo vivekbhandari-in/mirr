@@ -270,25 +270,42 @@ export function blocksToMarkdown(blocks: readonly EditorBlock[]): string {
 /**
  * Detects Notion-style markdown prefix shortcuts at the start of a text node
  * (e.g. "# ", "## ", "[] ", "- [ ] ", "- ", "> ", "---").
+ *
+ * When `caretOffset` is provided, multi-word heading conversion ("# Title")
+ * only fires if the caret is immediately after the prefix space, so typing
+ * Space anywhere in the middle or end of a line never rewrites the DOM or
+ * jumps the cursor.
  */
-export function detectBlockShortcut(plainText: string): {
+export function detectBlockShortcut(
+  plainText: string,
+  caretOffset?: number,
+): {
   type: BlockType;
   remainder: string;
+  prefixLength: number;
 } | null {
-  if (/^####\s$/.test(plainText)) return { type: 'h4', remainder: '' };
-  if (/^###\s$/.test(plainText)) return { type: 'h3', remainder: '' };
-  if (/^##\s$/.test(plainText)) return { type: 'h2', remainder: '' };
-  if (/^#\s$/.test(plainText)) return { type: 'h1', remainder: '' };
-  if (/^(\[\s?\]|-\s\[\s?\])\s$/.test(plainText)) return { type: 'todo', remainder: '' };
-  if (/^[-*]\s$/.test(plainText)) return { type: 'bullet', remainder: '' };
-  if (/^>\s$/.test(plainText)) return { type: 'quote', remainder: '' };
-  if (plainText === '---') return { type: 'divider', remainder: '' };
+  if (/^####\s$/.test(plainText)) return { type: 'h4', remainder: '', prefixLength: 5 };
+  if (/^###\s$/.test(plainText)) return { type: 'h3', remainder: '', prefixLength: 4 };
+  if (/^##\s$/.test(plainText)) return { type: 'h2', remainder: '', prefixLength: 3 };
+  if (/^#\s$/.test(plainText)) return { type: 'h1', remainder: '', prefixLength: 2 };
+  const todoPrefix = /^(\[\s?\]|-\s\[\s?\])\s$/.exec(plainText);
+  if (todoPrefix) {
+    return { type: 'todo', remainder: '', prefixLength: todoPrefix[0].length };
+  }
+  if (/^[-*]\s$/.test(plainText)) return { type: 'bullet', remainder: '', prefixLength: 2 };
+  if (/^>\s$/.test(plainText)) return { type: 'quote', remainder: '', prefixLength: 2 };
+  if (plainText === '---') return { type: 'divider', remainder: '', prefixLength: 3 };
 
-  // Also handle pasting/typing quickly like "# Title"
+  // Also handle typing space right after "#" on an existing line like "#Title" -> "# Title"
   const hFast = /^(#{1,4})\s+(.+)$/.exec(plainText);
   if (hFast) {
-    const level = (hFast[1] ?? '#').length as 1 | 2 | 3 | 4;
-    return { type: `h${level}` as BlockType, remainder: hFast[2] ?? '' };
+    const hashes = hFast[1] ?? '#';
+    const prefixLength = hashes.length + 1;
+    if (caretOffset !== undefined && caretOffset !== prefixLength) {
+      return null;
+    }
+    const level = hashes.length as 1 | 2 | 3 | 4;
+    return { type: `h${level}` as BlockType, remainder: hFast[2] ?? '', prefixLength };
   }
   return null;
 }

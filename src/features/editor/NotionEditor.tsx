@@ -295,10 +295,21 @@ const EditableBlock = memo(function EditableBlock({
     </div>
   );
 
-  let inner: React.ReactNode = editable;
-  if (block.type === 'todo') {
-    inner = (
-      <div className="flex min-w-0 flex-1 items-start gap-2.5">
+  // Keep the DOM tree structure identical across block types so React never
+  // unmounts the contentEditable element (preserving caret & multi-line selection)
+  // when toggling between body, headings, checkboxes, bullets, and quotes.
+  const isQuote = block.type === 'quote';
+  const isTodo = block.type === 'todo';
+  const isBullet = block.type === 'bullet';
+
+  const inner = (
+    <div
+      className={`flex min-w-0 flex-1 items-start ${
+        isTodo ? 'gap-2.5' : isBullet ? 'gap-2.5 pl-1' : isQuote ? 'border-l-[3px] pl-3.5' : ''
+      }`}
+      style={isQuote ? { borderColor: 'var(--ink)' } : undefined}
+    >
+      {isTodo && (
         <button
           type="button"
           role="checkbox"
@@ -316,27 +327,17 @@ const EditableBlock = memo(function EditableBlock({
         >
           {block.checked && <Check size={12} strokeWidth={2.75} aria-hidden="true" />}
         </button>
-        {editable}
-      </div>
-    );
-  } else if (block.type === 'bullet') {
-    inner = (
-      <div className="flex min-w-0 flex-1 items-start gap-2.5 pl-1">
+      )}
+      {isBullet && (
         <span
           aria-hidden="true"
           className="mt-[11px] h-1.5 w-1.5 flex-none rounded-full"
           style={{ backgroundColor: 'var(--ink)' }}
         />
-        {editable}
-      </div>
-    );
-  } else if (block.type === 'quote') {
-    inner = (
-      <div className="min-w-0 flex-1 border-l-[3px] pl-3.5" style={{ borderColor: 'var(--ink)' }}>
-        {editable}
-      </div>
-    );
-  }
+      )}
+      {editable}
+    </div>
+  );
 
   return (
     <div
@@ -381,6 +382,109 @@ function focusElAtEnd(el: HTMLDivElement | null | undefined) {
   range.collapse(false);
   selection.removeAllRanges();
   selection.addRange(range);
+}
+
+function focusElAtOffset(el: HTMLDivElement | null | undefined, targetOffset: number) {
+  if (!el) return;
+  el.focus();
+  const selection = window.getSelection();
+  if (!selection) return;
+
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let remaining = Math.max(0, targetOffset);
+  let node = walker.nextNode();
+  while (node) {
+    const len = node.textContent?.length ?? 0;
+    if (remaining <= len) {
+      const range = document.createRange();
+      range.setStart(node, remaining);
+      range.collapse(true);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      return;
+    }
+    remaining -= len;
+    node = walker.nextNode();
+  }
+
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  range.collapse(targetOffset <= 0);
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+
+function getBlockCaretOffset(el: HTMLElement): number | null {
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0 || !selection.isCollapsed) return null;
+  const range = selection.getRangeAt(0);
+  if (!el.contains(range.startContainer)) return null;
+  try {
+    const prefix = range.cloneRange();
+    prefix.selectNodeContents(el);
+    prefix.setEnd(range.startContainer, range.startOffset);
+    return prefix.toString().length;
+  } catch {
+    return null;
+  }
+}
+
+function getBlockIdsForSelection(
+  blocks: readonly EditorBlock[],
+  blockEls: ReadonlyMap<string, HTMLDivElement>,
+  fallbackId: string | null,
+): string[] {
+  const sel = window.getSelection();
+  if (sel && sel.rangeCount > 0 && !sel.isCollapsed) {
+    const range = sel.getRangeAt(0);
+    let startIdx = -1;
+    let endIdx = -1;
+    for (let i = 0; i < blocks.length; i += 1) {
+      const b = blocks[i]!;
+      const el = blockEls.get(b.id);
+      if (!el) continue;
+      if (startIdx === -1 && (el === range.startContainer || el.contains(range.startContainer))) {
+        startIdx = i;
+      }
+      if (el === range.endContainer || el.contains(range.endContainer)) {
+        endIdx = i;
+      }
+    }
+
+    if (startIdx !== -1 && endIdx !== -1) {
+      const lo = Math.min(startIdx, endIdx);
+      const hi = Math.max(startIdx, endIdx);
+      const ids: string[] = [];
+      for (let i = lo; i <= hi; i += 1) {
+        const b = blocks[i]!;
+        if (b.type !== 'divider') ids.push(b.id);
+      }
+      if (ids.length > 0) return ids;
+    }
+
+    // Fallback for container-level multi-block selections (e.g. Select All)
+    const intersected: string[] = [];
+    for (const b of blocks) {
+      if (b.type === 'divider') continue;
+      const el = blockEls.get(b.id);
+      if (!el) continue;
+      try {
+        if (range.intersectsNode(el)) {
+          intersected.push(b.id);
+        }
+      } catch {
+        // Ignore nodes outside range context
+      }
+    }
+    if (intersected.length > 0) return intersected;
+  }
+
+  if (fallbackId) {
+    const match = blocks.find((b) => b.id === fallbackId && b.type !== 'divider');
+    if (match) return [match.id];
+  }
+  const last = [...blocks].reverse().find((b) => b.type !== 'divider');
+  return last ? [last.id] : [];
 }
 
 function toggleRangeTag(
@@ -471,7 +575,7 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
     const containerRef = useRef<HTMLDivElement | null>(null);
     const blockElsRef = useRef<Map<string, HTMLDivElement>>(new Map());
     const rowElsRef = useRef<Map<string, HTMLDivElement>>(new Map());
-    const pendingFocusIdRef = useRef<string | null>(null);
+    const pendingFocusRef = useRef<{ id: string; mode: 'end' | 'offset'; offset?: number } | null>(null);
     const blocksRef = useRef<EditorBlock[]>(blocks);
     const sessionKeyRef = useRef(sessionKey);
     const undoStackRef = useRef<EditorBlock[][]>([]);
@@ -566,8 +670,12 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
           setHasSelection((prev) => (prev ? false : prev));
           return;
         }
-        const anchor = sel.anchorNode;
-        const inside = Boolean(anchor && container.contains(anchor));
+        const range = sel.getRangeAt(0);
+        const inside =
+          Boolean(sel.anchorNode && container.contains(sel.anchorNode)) ||
+          Boolean(sel.focusNode && container.contains(sel.focusNode)) ||
+          container.contains(range.startContainer) ||
+          container.contains(range.endContainer);
         const next = inside && sel.toString().trim().length > 0;
         setHasSelection((prev) => (prev === next ? prev : next));
       };
@@ -605,11 +713,16 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
     }, [sessionKey, initialMarkdown, initialBlockAnnotations]);
 
     useEffect(() => {
-      const focusId = pendingFocusIdRef.current;
-      if (!focusId) return;
-      pendingFocusIdRef.current = null;
+      const pending = pendingFocusRef.current;
+      if (!pending) return;
+      pendingFocusRef.current = null;
       requestAnimationFrame(() => {
-        focusElAtEnd(blockElsRef.current.get(focusId));
+        const el = blockElsRef.current.get(pending.id);
+        if (pending.mode === 'offset') {
+          focusElAtOffset(el, pending.offset ?? 0);
+        } else {
+          focusElAtEnd(el);
+        }
       });
     }, [blocks]);
 
@@ -772,14 +885,15 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
 
         const normalizedText = (el.textContent ?? '').replace(/\u00a0/g, ' ');
         if (block.type === 'p') {
-          const shortcut = detectBlockShortcut(normalizedText);
+          const caretOffset = getBlockCaretOffset(el);
+          const shortcut = detectBlockShortcut(normalizedText, caretOffset ?? undefined);
           if (shortcut) {
             if (shortcut.type === 'divider') {
               const divider = createEmptyBlock('divider');
               const after = createEmptyBlock('p');
               const next = [...current];
               next.splice(idx, 1, divider, after);
-              pendingFocusIdRef.current = after.id;
+              pendingFocusRef.current = { id: after.id, mode: 'end' };
               setActiveId(after.id);
               commitBlocks(next);
               return;
@@ -793,7 +907,10 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
             const next = [...current];
             next[idx] = converted;
             el.innerHTML = converted.html;
-            pendingFocusIdRef.current = converted.id;
+            pendingFocusRef.current =
+              shortcut.remainder.length > 0
+                ? { id: converted.id, mode: 'offset', offset: 0 }
+                : { id: converted.id, mode: 'end' };
             commitBlocks(next);
             return;
           }
@@ -855,7 +972,7 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
         }
         const lastPasted = pastedBlocks[pastedBlocks.length - 1];
         if (lastPasted && lastPasted.type !== 'divider') {
-          pendingFocusIdRef.current = lastPasted.id;
+          pendingFocusRef.current = { id: lastPasted.id, mode: 'end' };
           setActiveId(lastPasted.id);
         }
         commitBlocks(next);
@@ -898,7 +1015,7 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
           ) {
             const next = [...current];
             next[idx] = { ...block, type: 'p', checked: undefined, html: '' };
-            pendingFocusIdRef.current = block.id;
+            pendingFocusRef.current = { id: block.id, mode: 'end' };
             commitBlocks(next);
             return;
           }
@@ -909,7 +1026,7 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
           const newBlock = createEmptyBlock(nextType);
           const next = [...current];
           next.splice(idx + 1, 0, newBlock);
-          pendingFocusIdRef.current = newBlock.id;
+          pendingFocusRef.current = { id: newBlock.id, mode: 'end' };
           setActiveId(newBlock.id);
           commitBlocks(next);
           return;
@@ -920,7 +1037,7 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
             event.preventDefault();
             const next = [...current];
             next[idx] = { ...block, type: 'p', checked: undefined, html: '' };
-            pendingFocusIdRef.current = block.id;
+            pendingFocusRef.current = { id: block.id, mode: 'end' };
             commitBlocks(next);
             return;
           }
@@ -928,8 +1045,9 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
             event.preventDefault();
             const prevBlock = current[idx - 1]!;
             const next = current.filter((b) => b.id !== id);
-            pendingFocusIdRef.current =
+            const focusTarget =
               prevBlock.type === 'divider' ? current[idx - 2]?.id ?? null : prevBlock.id;
+            pendingFocusRef.current = focusTarget ? { id: focusTarget, mode: 'end' } : null;
             commitBlocks(next);
           }
           return;
@@ -963,20 +1081,49 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
     const toggleBlockType = useCallback(
       (targetType: BlockType) => {
         const current = blocksRef.current;
-        const targetId = activeId ?? current[current.length - 1]?.id;
-        const idx = current.findIndex((b) => b.id === targetId);
-        if (idx === -1) return;
+        const sel = window.getSelection();
+        const hasExpandedSelection = Boolean(sel && sel.rangeCount > 0 && !sel.isCollapsed);
+        const selectedIds = getBlockIdsForSelection(
+          current,
+          blockElsRef.current,
+          activeId,
+        );
+        if (selectedIds.length === 0) return;
 
-        const block = current[idx]!;
+        const targetSet = new Set(selectedIds);
+        const targetedBlocks = current.filter(
+          (b) => targetSet.has(b.id) && b.type !== 'divider',
+        );
+        if (targetedBlocks.length === 0) return;
+
+        // If EVERY selected block already has targetType, toggle all back to body ('p').
+        const allMatch = targetedBlocks.every((b) => b.type === targetType);
         const nextType: BlockType =
-          targetType === 'p' ? 'p' : block.type === targetType ? 'p' : targetType;
-        const next = [...current];
-        next[idx] = {
-          ...block,
-          type: nextType,
-          checked: nextType === 'todo' ? Boolean(block.checked) : undefined,
-        };
-        pendingFocusIdRef.current = block.id;
+          targetType === 'p' ? 'p' : allMatch ? 'p' : targetType;
+
+        const next = current.map((b) => {
+          if (!targetSet.has(b.id) || b.type === 'divider') return b;
+          return {
+            ...b,
+            type: nextType,
+            checked: nextType === 'todo' ? Boolean(b.checked) : undefined,
+          };
+        });
+
+        // Only reposition caret when no expanded text selection is active, so
+        // mid-text edits and multi-line selections never jump unexpectedly.
+        if (!hasExpandedSelection && targetedBlocks.length === 1) {
+          const onlyBlock = targetedBlocks[0]!;
+          const onlyEl = blockElsRef.current.get(onlyBlock.id);
+          const caret = onlyEl ? getBlockCaretOffset(onlyEl) : null;
+          pendingFocusRef.current =
+            caret !== null
+              ? { id: onlyBlock.id, mode: 'offset', offset: caret }
+              : { id: onlyBlock.id, mode: 'end' };
+        } else {
+          pendingFocusRef.current = null;
+        }
+
         commitBlocks(next);
       },
       [activeId, commitBlocks],
@@ -993,7 +1140,7 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
       const after = createEmptyBlock('p');
       const next = [...current];
       next.splice(idx + 1, 0, divider, after);
-      pendingFocusIdRef.current = after.id;
+      pendingFocusRef.current = { id: after.id, mode: 'end' };
       setActiveId(after.id);
       commitBlocks(next);
     }, [activeId, commitBlocks]);
@@ -1015,6 +1162,39 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
 
     const applyInlineCommand = useCallback(
       (cmd: InlineFormatCmd) => {
+        const selection = window.getSelection();
+        const isMultiBlock =
+          Boolean(selection && selection.rangeCount > 0 && !selection.isCollapsed) &&
+          getBlockIdsForSelection(blocksRef.current, blockElsRef.current, activeId).length > 1;
+
+        if ((cmd === 'highlight' || cmd === 'code') && isMultiBlock) {
+          // Wrap each selected block's content cleanly instead of wrapping across
+          // block boundaries (which would corrupt contentEditable structure).
+          const selectedIds = getBlockIdsForSelection(
+            blocksRef.current,
+            blockElsRef.current,
+            activeId,
+          );
+          const tag = cmd === 'highlight' ? 'mark' : 'code';
+          const cls = cmd === 'highlight' ? 'mark-highlight' : 'inline-code';
+          const next = blocksRef.current.map((b) => {
+            if (!selectedIds.includes(b.id) || b.type === 'divider' || isHtmlEmpty(b.html)) {
+              return b;
+            }
+            const alreadyWrapped = new RegExp(`^<${tag}\\b[^>]*>([\\s\\S]*)</${tag}>$`, 'i').exec(
+              b.html.trim(),
+            );
+            return {
+              ...b,
+              html: alreadyWrapped
+                ? alreadyWrapped[1] ?? ''
+                : `<${tag} class="${cls}">${b.html}</${tag}>`,
+            };
+          });
+          commitBlocks(next);
+          return;
+        }
+
         const target = resolveTargetBlock();
         if (!target) return;
         const { id: targetId, el } = target;
@@ -1033,7 +1213,7 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
         }
         handleBlockInput(targetId, el);
       },
-      [resolveTargetBlock, handleBlockInput],
+      [activeId, commitBlocks, resolveTargetBlock, handleBlockInput],
     );
 
     const applyTextColor = useCallback(

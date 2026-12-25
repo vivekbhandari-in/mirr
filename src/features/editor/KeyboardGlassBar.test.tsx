@@ -107,10 +107,11 @@ describe('KeyboardGlassBar', () => {
     expect(onShowKeyboard).toHaveBeenCalledTimes(1);
   });
 
-  it('morphs to text style toolbar when text is selected and dispatches inline commands', async () => {
+  it('morphs to text style toolbar when text is selected and dispatches inline + multi-line list commands', async () => {
     const user = userEvent.setup();
     const onInlineFormat = vi.fn();
     const onToggleAnnotate = vi.fn();
+    const onBlockType = vi.fn();
 
     render(
       <KeyboardGlassBar
@@ -118,10 +119,13 @@ describe('KeyboardGlassBar', () => {
         hasSelection
         onInlineFormat={onInlineFormat}
         onToggleAnnotate={onToggleAnnotate}
+        onBlockType={onBlockType}
       />,
     );
 
     const toolbar = screen.getByRole('toolbar', { name: 'Text style toolbar' });
+    await user.click(within(toolbar).getByRole('button', { name: 'Checklist' }));
+    await user.click(within(toolbar).getByRole('button', { name: 'Bullet list' }));
     await user.click(within(toolbar).getByRole('button', { name: 'Bold' }));
     await user.click(within(toolbar).getByRole('button', { name: 'Italic' }));
     await user.click(within(toolbar).getByRole('button', { name: 'Underline' }));
@@ -130,6 +134,7 @@ describe('KeyboardGlassBar', () => {
     await user.click(within(toolbar).getByRole('button', { name: 'Highlight' }));
     await user.click(within(toolbar).getByRole('button', { name: 'Draw over text' }));
 
+    expect(onBlockType.mock.calls.map((c) => c[0])).toEqual(['todo', 'bullet']);
     expect(onInlineFormat.mock.calls.map((c) => c[0])).toEqual([
       'bold',
       'italic',

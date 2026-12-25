@@ -39,6 +39,7 @@ interface EditorSheetProps {
   onEntrySaved: (entry: JournalEntry | null, date: string) => void;
   onDeleteEntry: (date: string) => Promise<void>;
   onNavigateDate?: (targetDate: string) => void;
+  registerFlushHandler?: (handler: (() => Promise<void>) | null) => void;
   onClose: (result: { saved: boolean; hadContent: boolean; deleted?: boolean }) => void;
 }
 
@@ -53,6 +54,7 @@ export function EditorSheet({
   onEntrySaved,
   onDeleteEntry,
   onNavigateDate,
+  registerFlushHandler,
   onClose,
 }: EditorSheetProps) {
   const [drawOpen, setDrawOpen] = useState(initialMode === 'draw');
@@ -181,6 +183,21 @@ export function EditorSheet({
     setSessionId((prev) => prev + 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, date]);
+
+  useEffect(() => {
+    if (!registerFlushHandler) return;
+    if (!open) {
+      registerFlushHandler(null);
+      return;
+    }
+    registerFlushHandler(async () => {
+      editorRef.current?.flushPending();
+      await autosave.flush();
+    });
+    return () => {
+      registerFlushHandler(null);
+    };
+  }, [open, registerFlushHandler, autosave.flush]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleClose = async () => {
     if (closingRef.current) return;

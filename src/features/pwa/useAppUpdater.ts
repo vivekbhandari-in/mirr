@@ -18,31 +18,46 @@ export interface AppUpdaterState {
  * - Auto-reloads cleanly when a new worker activates (unless user is mid-edit)
  * - Exposes a manual "Check for updates" trigger for Settings
  */
-export function useAppUpdater(isEditing: boolean): AppUpdaterState {
+export function useAppUpdater(
+  isEditing: boolean,
+  onBeforeReload?: () => Promise<void>,
+): AppUpdaterState {
   const [updateReady, setUpdateReady] = useState(false);
   const [checking, setChecking] = useState(false);
 
   const registrationRef = useRef<ServiceWorkerRegistration | null>(null);
   const updateSwRef = useRef<((reloadPage?: boolean) => Promise<void>) | null>(null);
   const isEditingRef = useRef(isEditing);
+  const onBeforeReloadRef = useRef(onBeforeReload);
   const reloadingRef = useRef(false);
 
   isEditingRef.current = isEditing;
+  onBeforeReloadRef.current = onBeforeReload;
 
-  const triggerReload = useCallback(() => {
+  const flushSafe = useCallback(async () => {
+    try {
+      await onBeforeReloadRef.current?.();
+    } catch {
+      // Never block an update reload if flush reports an error.
+    }
+  }, []);
+
+  const triggerReload = useCallback(async () => {
     if (reloadingRef.current) return;
     reloadingRef.current = true;
+    await flushSafe();
     window.location.reload();
-  }, []);
+  }, [flushSafe]);
 
   const applyUpdate = useCallback(async () => {
     setUpdateReady(false);
+    await flushSafe();
     if (updateSwRef.current) {
       await updateSwRef.current(true);
       return;
     }
-    triggerReload();
-  }, [triggerReload]);
+    await triggerReload();
+  }, [flushSafe, triggerReload]);
 
   const checkForUpdates = useCallback(async (): Promise<UpdateCheckResult> => {
     if (
@@ -92,7 +107,7 @@ export function useAppUpdater(isEditing: boolean): AppUpdaterState {
       if (isEditingRef.current) {
         setUpdateReady(true);
       } else {
-        triggerReload();
+        void triggerReload();
       }
     };
 
@@ -108,7 +123,7 @@ export function useAppUpdater(isEditing: boolean): AppUpdaterState {
             if (isEditingRef.current) {
               setUpdateReady(true);
             } else {
-              void updateSW(true);
+              void flushSafe().then(() => updateSW(true));
             }
           },
           onRegisteredSW(_swUrl, registration) {
@@ -151,7 +166,7 @@ export function useAppUpdater(isEditing: boolean): AppUpdaterState {
       document.removeEventListener('visibilitychange', handleVisibility);
       window.clearInterval(intervalId);
     };
-  }, [triggerReload]);
+  }, [flushSafe, triggerReload]);
 
   return {
     updateReady,

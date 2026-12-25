@@ -156,7 +156,7 @@ export const KeyboardGlassBar = memo(function KeyboardGlassBar({
         backfaceVisibility: 'hidden',
         WebkitBackfaceVisibility: 'hidden',
       }}
-      className="fixed left-1/2 z-50 flex w-[min(430px,calc(100%-24px))] flex-col items-center gap-2"
+      className="fixed left-1/2 z-50 flex w-[min(450px,calc(100%-20px))] flex-col items-center gap-2"
     >
       {/* Glass Style Menu (Aa): Headings + Blocks + Cozy text colors */}
       {menu === 'style' && (
@@ -533,7 +533,7 @@ export const KeyboardGlassBar = memo(function KeyboardGlassBar({
               onClick={() => setMenu((prev) => (prev === 'style' ? 'none' : 'style'))}
               aria-label="Text styles"
               aria-expanded={menu === 'style'}
-              className="ghost-btn flex h-10 min-h-[40px] min-w-[38px] flex-1 items-center justify-center rounded-full border-0 bg-transparent font-medium tracking-[-0.02em]"
+              className="ghost-btn flex h-10 min-h-[40px] min-w-[34px] flex-1 items-center justify-center rounded-full border-0 bg-transparent font-medium tracking-[-0.02em]"
               style={{ color: 'var(--ink)', fontSize: 'var(--text-sm)' }}
             >
               Aa
@@ -542,9 +542,45 @@ export const KeyboardGlassBar = memo(function KeyboardGlassBar({
             <button
               type="button"
               onMouseDown={(e) => e.preventDefault()}
+              onClick={() => onBlockType('todo')}
+              aria-label="Checklist"
+              aria-pressed={activeBlockType === 'todo'}
+              title="Toggle checklist on selected lines"
+              className="ghost-btn flex h-10 min-h-[40px] min-w-[34px] flex-1 items-center justify-center rounded-full border-0"
+              style={{
+                backgroundColor:
+                  activeBlockType === 'todo' ? 'var(--sage-soft)' : 'transparent',
+                color: activeBlockType === 'todo' ? 'var(--sage)' : 'var(--ink)',
+              }}
+            >
+              <CheckSquare size={16} strokeWidth={1.95} aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => onBlockType('bullet')}
+              aria-label="Bullet list"
+              aria-pressed={activeBlockType === 'bullet'}
+              title="Toggle bullet list on selected lines"
+              className="ghost-btn flex h-10 min-h-[40px] min-w-[34px] flex-1 items-center justify-center rounded-full border-0"
+              style={{
+                backgroundColor:
+                  activeBlockType === 'bullet' ? 'var(--surface-hover)' : 'transparent',
+                color: 'var(--ink)',
+              }}
+            >
+              <List size={16} strokeWidth={1.95} aria-hidden="true" />
+            </button>
+
+            <span aria-hidden="true" className="h-4 w-px flex-none" style={{ backgroundColor: 'var(--line)' }} />
+
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => onInlineFormat('bold')}
               aria-label="Bold"
-              className="ghost-btn flex h-10 min-h-[40px] min-w-[36px] flex-1 items-center justify-center rounded-full border-0 bg-transparent"
+              className="ghost-btn flex h-10 min-h-[40px] min-w-[34px] flex-1 items-center justify-center rounded-full border-0 bg-transparent"
               style={{ color: 'var(--ink)' }}
             >
               <Bold size={16} strokeWidth={2.4} aria-hidden="true" />
@@ -555,7 +591,7 @@ export const KeyboardGlassBar = memo(function KeyboardGlassBar({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => onInlineFormat('italic')}
               aria-label="Italic"
-              className="ghost-btn flex h-10 min-h-[40px] min-w-[36px] flex-1 items-center justify-center rounded-full border-0 bg-transparent"
+              className="ghost-btn flex h-10 min-h-[40px] min-w-[34px] flex-1 items-center justify-center rounded-full border-0 bg-transparent"
               style={{ color: 'var(--ink)' }}
             >
               <Italic size={16} strokeWidth={2} aria-hidden="true" />
@@ -566,7 +602,7 @@ export const KeyboardGlassBar = memo(function KeyboardGlassBar({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => onInlineFormat('underline')}
               aria-label="Underline"
-              className="ghost-btn flex h-10 min-h-[40px] min-w-[36px] flex-1 items-center justify-center rounded-full border-0 bg-transparent"
+              className="ghost-btn flex h-10 min-h-[40px] min-w-[34px] flex-1 items-center justify-center rounded-full border-0 bg-transparent"
               style={{ color: 'var(--ink)' }}
             >
               <Underline size={16} strokeWidth={1.95} aria-hidden="true" />
@@ -577,7 +613,7 @@ export const KeyboardGlassBar = memo(function KeyboardGlassBar({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => onInlineFormat('strike')}
               aria-label="Strikethrough"
-              className="ghost-btn flex h-10 min-h-[40px] min-w-[36px] flex-1 items-center justify-center rounded-full border-0 bg-transparent"
+              className="ghost-btn flex h-10 min-h-[40px] min-w-[34px] flex-1 items-center justify-center rounded-full border-0 bg-transparent"
               style={{ color: 'var(--ink)' }}
             >
               <Strikethrough size={16} strokeWidth={1.95} aria-hidden="true" />
@@ -592,7 +628,7 @@ export const KeyboardGlassBar = memo(function KeyboardGlassBar({
               }}
               aria-label="Draw over text"
               aria-pressed={annotateOpen}
-              className="ghost-btn flex h-10 min-h-[40px] min-w-[38px] flex-1 items-center justify-center rounded-full border-0 bg-transparent"
+              className="ghost-btn flex h-10 min-h-[40px] min-w-[36px] flex-1 items-center justify-center rounded-full border-0 bg-transparent"
               style={{ color: annotateOpen ? 'var(--pen-blue)' : 'var(--ink)' }}
             >
               <svg width="20" height="13" viewBox="0 0 28 18" fill="none" aria-hidden="true">
@@ -611,7 +647,7 @@ export const KeyboardGlassBar = memo(function KeyboardGlassBar({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => onInlineFormat('code')}
               aria-label="Inline code"
-              className="ghost-btn flex h-10 min-h-[40px] min-w-[36px] flex-1 items-center justify-center rounded-full border-0 bg-transparent"
+              className="ghost-btn flex h-10 min-h-[40px] min-w-[34px] flex-1 items-center justify-center rounded-full border-0 bg-transparent"
               style={{ color: 'var(--ink)' }}
             >
               <Code2 size={16} strokeWidth={1.9} aria-hidden="true" />
@@ -622,7 +658,7 @@ export const KeyboardGlassBar = memo(function KeyboardGlassBar({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => onInlineFormat('highlight')}
               aria-label="Highlight"
-              className="ghost-btn flex h-10 min-h-[40px] min-w-[36px] flex-1 items-center justify-center rounded-full border-0 bg-transparent"
+              className="ghost-btn flex h-10 min-h-[40px] min-w-[34px] flex-1 items-center justify-center rounded-full border-0 bg-transparent"
             >
               <span
                 aria-hidden="true"
@@ -642,7 +678,7 @@ export const KeyboardGlassBar = memo(function KeyboardGlassBar({
               onClick={handleKeyboardToggle}
               aria-label={keyboardOpen ? 'Hide keyboard' : 'Show keyboard'}
               title={keyboardOpen ? 'Hide keyboard' : 'Show keyboard'}
-              className="ghost-btn flex h-10 min-h-[40px] min-w-[36px] flex-1 items-center justify-center rounded-full border-0 bg-transparent"
+              className="ghost-btn flex h-10 min-h-[40px] min-w-[34px] flex-1 items-center justify-center rounded-full border-0 bg-transparent"
               style={{ color: 'var(--ink)' }}
             >
               <KeyboardToggleIcon open={keyboardOpen} />
