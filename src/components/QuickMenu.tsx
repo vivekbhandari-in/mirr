@@ -6,6 +6,7 @@ import {
   Moon,
   PenLine,
   PenTool,
+  RefreshCw,
   Settings,
   Sun,
 } from 'lucide-react';
@@ -21,6 +22,7 @@ interface QuickMenuProps {
   onOpenSettings: () => void;
   onChangeTheme: (theme: ThemePreference) => void;
   onInstallApp?: () => void;
+  onUpdateApp?: () => void;
 }
 
 const THEME_OPTIONS: readonly { id: ThemePreference; label: string; icon: typeof Sun }[] = [
@@ -42,6 +44,7 @@ export function QuickMenu({
   onOpenSettings,
   onChangeTheme,
   onInstallApp,
+  onUpdateApp,
 }: QuickMenuProps) {
   const [open, setOpen] = useState(false);
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -154,6 +157,19 @@ export function QuickMenu({
               >
                 <Download size={16} strokeWidth={1.85} aria-hidden="true" style={{ color: 'var(--sage)' }} />
                 <span className="font-medium">Download app</span>
+              </button>
+            )}
+
+            {onUpdateApp && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => runAction(onUpdateApp)}
+                className="ghost-btn flex h-11 min-h-[44px] w-full items-center gap-3 rounded-[14px] border-0 bg-transparent px-3 text-left"
+                style={{ fontSize: 'var(--text-sm)', color: 'var(--ink)' }}
+              >
+                <RefreshCw size={15} strokeWidth={1.85} aria-hidden="true" style={{ color: 'var(--pen-blue)' }} />
+                <span className="font-medium">Update app</span>
               </button>
             )}
           </div>

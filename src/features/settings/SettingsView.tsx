@@ -25,6 +25,7 @@ interface SettingsViewProps {
   hasNativeInstallPrompt?: boolean;
   onInstallApp?: () => Promise<'accepted' | 'dismissed' | 'unavailable'>;
   onCheckUpdates?: () => Promise<UpdateCheckResult>;
+  onForceUpdate?: () => Promise<void>;
   onBack: () => void;
   onOpenJournal: () => void;
   onUpdateSettings: (patch: Partial<Omit<Settings, 'id'>>) => Promise<void>;
@@ -42,6 +43,7 @@ export function SettingsView({
   hasNativeInstallPrompt = false,
   onInstallApp,
   onCheckUpdates,
+  onForceUpdate,
   onBack,
   onOpenJournal,
   onUpdateSettings,
@@ -444,6 +446,63 @@ export function SettingsView({
           )}
         </section>
       )}
+
+      <section
+        aria-label="App updates"
+        style={{ ['--stagger-delay' as string]: '150ms' }}
+        className="paper-card stagger-item flex flex-col gap-3 rounded-[24px] p-5"
+      >
+        <div className="flex items-start gap-3">
+          <span
+            aria-hidden="true"
+            className="mt-0.5 flex h-10 w-10 flex-none items-center justify-center rounded-full"
+            style={{ backgroundColor: 'var(--pen-blue-soft)', color: 'var(--pen-blue)' }}
+          >
+            <RefreshCw
+              size={17}
+              strokeWidth={1.85}
+              className={checkingUpdates ? 'animate-spin' : ''}
+            />
+          </span>
+          <div className="min-w-0">
+            <p className="font-medium" style={{ fontSize: 'var(--text-base)', color: 'var(--ink)' }}>
+              App &amp; icon updates
+            </p>
+            <p style={{ fontSize: 'var(--text-sm)', color: 'var(--muted)', lineHeight: 1.5 }}>
+              Refresh cached app files without losing any journal entries.
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          disabled={checkingUpdates}
+          onClick={() => {
+            if (onForceUpdate) {
+              void onForceUpdate();
+            } else {
+              void handleCheckUpdates();
+            }
+          }}
+          className="glass-btn ghost-btn flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-5 font-medium"
+          style={{
+            fontSize: 'var(--text-sm)',
+            opacity: checkingUpdates ? 0.6 : 1,
+          }}
+        >
+          <RefreshCw
+            size={15}
+            strokeWidth={1.85}
+            aria-hidden="true"
+            className={checkingUpdates ? 'animate-spin' : ''}
+          />
+          <span>{checkingUpdates ? 'Updating…' : 'Update app'}</span>
+        </button>
+
+        <p style={{ fontSize: 'var(--text-sm)', color: 'var(--muted)', lineHeight: 1.5 }}>
+          Your phone&apos;s launcher caches the home screen icon separately. If the new icon doesn&apos;t appear after updating, download a backup above first, then remove and re-add MIRR to your Home Screen.
+        </p>
+      </section>
 
       <section
         aria-label="Privacy and advanced settings"

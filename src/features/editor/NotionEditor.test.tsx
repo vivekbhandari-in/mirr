@@ -117,4 +117,169 @@ describe('NotionEditor', () => {
     expect(block.getAttribute('aria-label')).toBe('Journal text');
     expect(window.getSelection()?.anchorOffset).toBe(8);
   });
+
+  it('converts existing non-empty lines to checkboxes one by one via []  prefix', () => {
+    const onChangeMarkdown = vi.fn();
+
+    render(
+      <NotionEditor
+        sessionKey="prefix-existing-todo"
+        initialMarkdown={'Buy milk\nCall mom\nRead'}
+        placeholder="Write..."
+        onChangeMarkdown={onChangeMarkdown}
+      />,
+    );
+
+    const blocks = screen.getAllByRole('textbox');
+    for (const [idx, label] of ['Buy milk', 'Call mom', 'Read'].entries()) {
+      const el = blocks[idx]!;
+      act(() => {
+        el.focus();
+        const textNode = el.firstChild as Text;
+        textNode.textContent = `[] ${label}`;
+        const sel = window.getSelection();
+        const range = document.createRange();
+        range.setStart(textNode, 3);
+        range.collapse(true);
+        sel?.removeAllRanges();
+        sel?.addRange(range);
+        fireEvent.input(el);
+      });
+    }
+
+    expect(screen.getAllByRole('checkbox')).toHaveLength(3);
+    expect(onChangeMarkdown).toHaveBeenLastCalledWith(
+      '- [ ] Buy milk\n- [ ] Call mom\n- [ ] Read',
+    );
+  });
+
+  it('splits a line in the middle on Enter and preserves todo block type', () => {
+    const onChangeMarkdown = vi.fn();
+
+    render(
+      <NotionEditor
+        sessionKey="enter-split-test"
+        initialMarkdown={'- [ ] HelloWorld'}
+        placeholder="Write..."
+        onChangeMarkdown={onChangeMarkdown}
+      />,
+    );
+
+    const block = screen.getByRole('textbox');
+    act(() => {
+      block.focus();
+      const textNode = block.firstChild as Text;
+      const sel = window.getSelection();
+      const range = document.createRange();
+      range.setStart(textNode, 5);
+      range.collapse(true);
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+      fireEvent.keyDown(block, { key: 'Enter' });
+    });
+
+    expect(screen.getAllByRole('checkbox')).toHaveLength(2);
+    expect(onChangeMarkdown).toHaveBeenLastCalledWith('- [ ] Hello\n- [ ] World');
+  });
+
+  it('unconverts non-empty todo on Backspace at start and merges paragraphs on Backspace', () => {
+    const onChangeMarkdown = vi.fn();
+
+    render(
+      <NotionEditor
+        sessionKey="backspace-merge-test"
+        initialMarkdown={'First\n- [ ] Second'}
+        placeholder="Write..."
+        onChangeMarkdown={onChangeMarkdown}
+      />,
+    );
+
+    const blocks = screen.getAllByRole('textbox');
+    const second = blocks[1]!;
+
+    // 1st Backspace at offset 0 of todo -> converts back to plain paragraph keeping text
+    act(() => {
+      second.focus();
+      const textNode = second.firstChild as Text;
+      const sel = window.getSelection();
+      const range = document.createRange();
+      range.setStart(textNode, 0);
+      range.collapse(true);
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+      fireEvent.keyDown(second, { key: 'Backspace' });
+    });
+
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+    expect(onChangeMarkdown).toHaveBeenLastCalledWith('First\nSecond');
+
+    // 2nd Backspace at offset 0 of paragraph -> merges into previous line
+    act(() => {
+      second.focus();
+      const textNode = second.firstChild as Text;
+      const sel = window.getSelection();
+      const range = document.createRange();
+      range.setStart(textNode, 0);
+      range.collapse(true);
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+      fireEvent.keyDown(second, { key: 'Backspace' });
+    });
+
+    expect(screen.getAllByRole('textbox')).toHaveLength(1);
+    expect(onChangeMarkdown).toHaveBeenLastCalledWith('FirstSecond');
+  });
+
+  it('merges next block on Delete at end and syncs focused DOM on Undo/Redo', () => {
+    const onChangeMarkdown = vi.fn();
+
+    render(
+      <NotionEditor
+        sessionKey="delete-undo-test"
+        initialMarkdown={'One\nTwo'}
+        placeholder="Write..."
+        onChangeMarkdown={onChangeMarkdown}
+      />,
+    );
+
+    const blocks = screen.getAllByRole('textbox');
+    const first = blocks[0]!;
+
+    act(() => {
+      first.focus();
+      const textNode = first.firstChild as Text;
+      const sel = window.getSelection();
+      const range = document.createRange();
+      range.setStart(textNode, 3);
+      range.collapse(true);
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+      fireEvent.keyDown(first, { key: 'Delete' });
+    });
+
+    expect(screen.getAllByRole('textbox')).toHaveLength(1);
+    expect(first.textContent).toBe('OneTwo');
+    expect(onChangeMarkdown).toHaveBeenLastCalledWith('OneTwo');
+
+    // Undo (Ctrl+Z) restores both blocks AND updates the focused DOM
+    act(() => {
+      fireEvent.keyDown(first, { key: 'z', ctrlKey: true });
+    });
+
+    expect(screen.getAllByRole('textbox')).toHaveLength(2);
+    expect(screen.getAllByRole('textbox')[0]?.textContent).toBe('One');
+    expect(screen.getAllByRole('textbox')[1]?.textContent).toBe('Two');
+
+    // Redo (Ctrl+Shift+Z) re-applies the merge
+    act(() => {
+      fireEvent.keyDown(screen.getAllByRole('textbox')[0]!, {
+        key: 'z',
+        ctrlKey: true,
+        shiftKey: true,
+      });
+    });
+
+    expect(screen.getAllByRole('textbox')).toHaveLength(1);
+    expect(screen.getAllByRole('textbox')[0]?.textContent).toBe('OneTwo');
+  });
 });

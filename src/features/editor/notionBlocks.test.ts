@@ -60,7 +60,7 @@ describe('notionBlocks converter', () => {
     expect(detectBlockShortcut('regular text')).toBeNull();
   });
 
-  it('only triggers multi-word heading shortcut when caret is right after prefix', () => {
+  it('only triggers shortcuts at exact prefix end, including on non-empty lines', () => {
     expect(detectBlockShortcut('# Title', 2)).toEqual({
       type: 'h1',
       remainder: 'Title',
@@ -71,9 +71,31 @@ describe('notionBlocks converter', () => {
       remainder: 'Section',
       prefixLength: 3,
     });
-    // Pressing Space in the middle or end of "# hello world" must NOT re-trigger
+    expect(detectBlockShortcut('[] Buy milk', 3)).toEqual({
+      type: 'todo',
+      remainder: 'Buy milk',
+      prefixLength: 3,
+    });
+    expect(detectBlockShortcut('- [ ] Walk dog', 6)).toEqual({
+      type: 'todo',
+      remainder: 'Walk dog',
+      prefixLength: 6,
+    });
+    expect(detectBlockShortcut('- Item', 2)).toEqual({
+      type: 'bullet',
+      remainder: 'Item',
+      prefixLength: 2,
+    });
+    expect(detectBlockShortcut('> Quote', 2)).toEqual({
+      type: 'quote',
+      remainder: 'Quote',
+      prefixLength: 2,
+    });
+    // Pressing Space in the middle or end of a line must NEVER re-trigger
     expect(detectBlockShortcut('# hello world', 8)).toBeNull();
     expect(detectBlockShortcut('# hello world', 13)).toBeNull();
+    expect(detectBlockShortcut('[] Buy milk', 7)).toBeNull();
+    expect(detectBlockShortcut('- Item one', 8)).toBeNull();
     expect(detectBlockShortcut('hello world', 5)).toBeNull();
   });
 

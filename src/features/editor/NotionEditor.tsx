@@ -19,7 +19,6 @@ import {
   blocksToMarkdown,
   createEmptyBlock,
   detectBlockShortcut,
-  inlineMarkdownToHtml,
   markdownToBlocks,
   sanitizeInlineHtml,
   type BlockType,
@@ -42,6 +41,7 @@ export interface BlockHitTarget {
 
 export interface NotionEditorHandle {
   undo: () => void;
+  redo: () => void;
   setBlockType: (type: BlockType) => void;
   insertDivider: () => void;
   inlineFormat: (cmd: InlineFormatCmd) => void;
@@ -139,6 +139,7 @@ function getBlockClassAndStyle(type: BlockType, checked?: boolean) {
 
 interface EditableBlockProps {
   block: EditorBlock;
+  domSyncVersion: number;
   isOnlyBlock: boolean;
   arrangeMode: boolean;
   isDragging: boolean;
@@ -161,6 +162,7 @@ interface EditableBlockProps {
 
 const EditableBlock = memo(function EditableBlock({
   block,
+  domSyncVersion,
   isOnlyBlock,
   arrangeMode,
   isDragging,
@@ -182,15 +184,18 @@ const EditableBlock = memo(function EditableBlock({
 }: EditableBlockProps) {
   const elRef = useRef<HTMLDivElement | null>(null);
   const lastHtmlRef = useRef<string>(block.html);
+  const lastSyncVersionRef = useRef<number>(domSyncVersion);
 
   useEffect(() => {
     const el = elRef.current;
     if (!el) return;
-    if (document.activeElement !== el && el.innerHTML !== block.html) {
+    const forceSync = lastSyncVersionRef.current !== domSyncVersion;
+    lastSyncVersionRef.current = domSyncVersion;
+    if ((forceSync || document.activeElement !== el) && el.innerHTML !== block.html) {
       el.innerHTML = block.html;
       lastHtmlRef.current = block.html;
     }
-  }, [block.id, block.html]);
+  }, [block.id, block.html, domSyncVersion]);
 
   useEffect(() => {
     const el = elRef.current;
@@ -384,27 +389,43 @@ function focusElAtEnd(el: HTMLDivElement | null | undefined) {
   selection.addRange(range);
 }
 
+function findDomPositionAtOffset(
+  root: HTMLElement,
+  targetOffset: number,
+): { node: Node; offset: number } | null {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let remaining = Math.max(0, targetOffset);
+  let lastText: Node | null = null;
+  let node = walker.nextNode();
+  while (node) {
+    lastText = node;
+    const len = node.textContent?.length ?? 0;
+    if (remaining <= len) {
+      return { node, offset: remaining };
+    }
+    remaining -= len;
+    node = walker.nextNode();
+  }
+  if (lastText) {
+    return { node: lastText, offset: lastText.textContent?.length ?? 0 };
+  }
+  return null;
+}
+
 function focusElAtOffset(el: HTMLDivElement | null | undefined, targetOffset: number) {
   if (!el) return;
   el.focus();
   const selection = window.getSelection();
   if (!selection) return;
 
-  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-  let remaining = Math.max(0, targetOffset);
-  let node = walker.nextNode();
-  while (node) {
-    const len = node.textContent?.length ?? 0;
-    if (remaining <= len) {
-      const range = document.createRange();
-      range.setStart(node, remaining);
-      range.collapse(true);
-      selection.removeAllRanges();
-      selection.addRange(range);
-      return;
-    }
-    remaining -= len;
-    node = walker.nextNode();
+  const pos = findDomPositionAtOffset(el, targetOffset);
+  if (pos) {
+    const range = document.createRange();
+    range.setStart(pos.node, pos.offset);
+    range.collapse(true);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    return;
   }
 
   const range = document.createRange();
@@ -412,6 +433,58 @@ function focusElAtOffset(el: HTMLDivElement | null | undefined, targetOffset: nu
   range.collapse(targetOffset <= 0);
   selection.removeAllRanges();
   selection.addRange(range);
+}
+
+function removeLeadingCharsPreservingFormat(el: HTMLElement, count: number): string {
+  const endPos = findDomPositionAtOffset(el, count);
+  if (endPos) {
+    const range = document.createRange();
+    range.setStart(el, 0);
+    range.setEnd(endPos.node, endPos.offset);
+    range.deleteContents();
+  } else {
+    el.innerHTML = '';
+  }
+  return sanitizeInlineHtml(el.innerHTML);
+}
+
+function splitBlockAtCaret(
+  el: HTMLElement,
+): { beforeHtml: string; afterHtml: string; caretWasAtStart: boolean } | null {
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0) return null;
+  const range = selection.getRangeAt(0);
+  if (!el.contains(range.startContainer)) return null;
+
+  if (!range.collapsed) {
+    range.deleteContents();
+  }
+
+  const prefixRange = document.createRange();
+  prefixRange.selectNodeContents(el);
+  try {
+    prefixRange.setEnd(range.startContainer, range.startOffset);
+  } catch {
+    return null;
+  }
+  const caretWasAtStart = prefixRange.toString().length === 0;
+
+  const afterRange = document.createRange();
+  afterRange.selectNodeContents(el);
+  try {
+    afterRange.setStart(range.startContainer, range.startOffset);
+  } catch {
+    return null;
+  }
+  const fragment = afterRange.extractContents();
+  const temp = document.createElement('div');
+  temp.appendChild(fragment);
+
+  return {
+    beforeHtml: sanitizeInlineHtml(el.innerHTML),
+    afterHtml: sanitizeInlineHtml(temp.innerHTML),
+    caretWasAtStart,
+  };
 }
 
 function getBlockCaretOffset(el: HTMLElement): number | null {
@@ -427,6 +500,15 @@ function getBlockCaretOffset(el: HTMLElement): number | null {
   } catch {
     return null;
   }
+}
+
+function htmlTextLength(html: string): number {
+  if (!html) return 0;
+  if (typeof DOMParser === 'undefined') {
+    return html.replace(/<[^>]*>/g, '').length;
+  }
+  const doc = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html');
+  return (doc.body.firstElementChild?.textContent ?? '').length;
 }
 
 function getBlockIdsForSelection(
@@ -563,6 +645,7 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
     const [activeId, setActiveId] = useState<string | null>(null);
     const [hasSelection, setHasSelection] = useState(false);
     const [canUndo, setCanUndo] = useState(false);
+    const [domSyncVersion, setDomSyncVersion] = useState(0);
     const [isFocused, setIsFocused] = useState(false);
 
     const [dragState, setDragState] = useState<{
@@ -579,6 +662,7 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
     const blocksRef = useRef<EditorBlock[]>(blocks);
     const sessionKeyRef = useRef(sessionKey);
     const undoStackRef = useRef<EditorBlock[][]>([]);
+    const redoStackRef = useRef<EditorBlock[][]>([]);
     const lastTypingUndoAtRef = useRef<number>(0);
     const isComposingRef = useRef(false);
     const emitTimerRef = useRef<number | null>(null);
@@ -704,8 +788,10 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
         );
         blocksRef.current = next;
         undoStackRef.current = [];
+        redoStackRef.current = [];
         lastTypingUndoAtRef.current = 0;
         setCanUndo(false);
+        setDomSyncVersion((v) => v + 1);
         setBlocks(next);
         setActiveId(next[0]?.id ?? null);
         setHasSelection(false);
@@ -736,24 +822,27 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
       else rowElsRef.current.delete(id);
     }, []);
 
+    const cloneBlocks = (snapshot: readonly EditorBlock[]): EditorBlock[] =>
+      snapshot.map((b) => ({
+        ...b,
+        strokes: b.strokes?.map((s) => ({ ...s, points: [...s.points] })),
+      }));
+
     const pushUndoSnapshot = useCallback((snapshot: EditorBlock[], coalesce = false) => {
       const now = Date.now();
       if (coalesce && now - lastTypingUndoAtRef.current < 650 && undoStackRef.current.length > 0) {
         return;
       }
       lastTypingUndoAtRef.current = coalesce ? now : 0;
-      const cloned = snapshot.map((b) => ({
-        ...b,
-        strokes: b.strokes?.map((s) => ({ ...s, points: [...s.points] })),
-      }));
       const nextStack = undoStackRef.current.slice(-24);
-      nextStack.push(cloned);
+      nextStack.push(cloneBlocks(snapshot));
       undoStackRef.current = nextStack;
+      redoStackRef.current = [];
       setCanUndo((prev) => (prev ? prev : true));
     }, []);
 
     const commitBlocks = useCallback(
-      (next: EditorBlock[], recordUndo = true) => {
+      (next: EditorBlock[], recordUndo = true, syncDom = false) => {
         if (recordUndo) {
           pushUndoSnapshot(blocksRef.current, false);
         }
@@ -764,6 +853,9 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
         emitDirtyRef.current = false;
         const safe = next.length > 0 ? next : [createEmptyBlock('p')];
         blocksRef.current = safe;
+        if (syncDom) {
+          setDomSyncVersion((v) => v + 1);
+        }
         setBlocks(safe);
         onChangeMarkdownRef.current(blocksToMarkdown(safe));
         notifyAnnotations(safe);
@@ -776,6 +868,7 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
       if (stack.length === 0) return;
       const previous = stack[stack.length - 1]!;
       undoStackRef.current = stack.slice(0, -1);
+      redoStackRef.current = [...redoStackRef.current.slice(-24), cloneBlocks(blocksRef.current)];
       lastTypingUndoAtRef.current = 0;
       setCanUndo(undoStackRef.current.length > 0);
       if (emitTimerRef.current !== null) {
@@ -784,9 +877,30 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
       }
       emitDirtyRef.current = false;
       blocksRef.current = previous;
+      setDomSyncVersion((v) => v + 1);
       setBlocks(previous);
       onChangeMarkdownRef.current(blocksToMarkdown(previous));
       notifyAnnotations(previous);
+    }, [notifyAnnotations]);
+
+    const handleRedo = useCallback(() => {
+      const stack = redoStackRef.current;
+      if (stack.length === 0) return;
+      const next = stack[stack.length - 1]!;
+      redoStackRef.current = stack.slice(0, -1);
+      undoStackRef.current = [...undoStackRef.current.slice(-24), cloneBlocks(blocksRef.current)];
+      lastTypingUndoAtRef.current = 0;
+      setCanUndo(true);
+      if (emitTimerRef.current !== null) {
+        window.clearTimeout(emitTimerRef.current);
+        emitTimerRef.current = null;
+      }
+      emitDirtyRef.current = false;
+      blocksRef.current = next;
+      setDomSyncVersion((v) => v + 1);
+      setBlocks(next);
+      onChangeMarkdownRef.current(blocksToMarkdown(next));
+      notifyAnnotations(next);
     }, [notifyAnnotations]);
 
     const handleBlockFocus = useCallback((id: string) => {
@@ -884,10 +998,13 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
         const block = current[idx]!;
 
         const normalizedText = (el.textContent ?? '').replace(/\u00a0/g, ' ');
-        if (block.type === 'p') {
+        if (block.type === 'p' || block.type === 'bullet') {
           const caretOffset = getBlockCaretOffset(el);
           const shortcut = detectBlockShortcut(normalizedText, caretOffset ?? undefined);
-          if (shortcut) {
+          const allowed =
+            shortcut &&
+            (block.type === 'p' || (block.type === 'bullet' && shortcut.type === 'todo'));
+          if (shortcut && allowed) {
             if (shortcut.type === 'divider') {
               const divider = createEmptyBlock('divider');
               const after = createEmptyBlock('p');
@@ -898,20 +1015,23 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
               commitBlocks(next);
               return;
             }
+            const remainingHtml = removeLeadingCharsPreservingFormat(
+              el,
+              shortcut.prefixLength,
+            );
             const converted: EditorBlock = {
               ...block,
               type: shortcut.type,
               checked: shortcut.type === 'todo' ? false : undefined,
-              html: inlineMarkdownToHtml(shortcut.remainder),
+              html: remainingHtml,
             };
             const next = [...current];
             next[idx] = converted;
-            el.innerHTML = converted.html;
             pendingFocusRef.current =
-              shortcut.remainder.length > 0
+              remainingHtml.length > 0
                 ? { id: converted.id, mode: 'offset', offset: 0 }
                 : { id: converted.id, mode: 'end' };
-            commitBlocks(next);
+            commitBlocks(next, true, true);
             return;
           }
         }
@@ -988,6 +1108,20 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
         const block = current[idx]!;
         const plain = event.currentTarget.textContent ?? '';
 
+        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
+          event.preventDefault();
+          if (event.shiftKey) {
+            handleRedo();
+          } else {
+            handleUndo();
+          }
+          return;
+        }
+        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'y') {
+          event.preventDefault();
+          handleRedo();
+          return;
+        }
         if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'b') {
           event.preventDefault();
           document.execCommand('bold');
@@ -1009,6 +1143,7 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
 
         if (event.key === 'Enter' && !event.shiftKey) {
           event.preventDefault();
+          // Exit empty checklist/bullet/quote back to a plain paragraph
           if (
             (block.type === 'todo' || block.type === 'bullet' || block.type === 'quote') &&
             plain.trim().length === 0
@@ -1019,63 +1154,161 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
             commitBlocks(next);
             return;
           }
+
           const nextType: BlockType =
             block.type === 'todo' || block.type === 'bullet' || block.type === 'quote'
               ? block.type
               : 'p';
+
+          const split = splitBlockAtCaret(event.currentTarget);
+          if (split) {
+            // At start of non-empty line: push current block down and leave empty line above
+            if (split.caretWasAtStart && !isHtmlEmpty(split.afterHtml)) {
+              const blankAbove = createEmptyBlock(nextType);
+              const updatedCurrent: EditorBlock = {
+                ...block,
+                html: split.afterHtml,
+              };
+              const next = [...current];
+              next.splice(idx, 1, blankAbove, updatedCurrent);
+              pendingFocusRef.current = { id: updatedCurrent.id, mode: 'offset', offset: 0 };
+              setActiveId(updatedCurrent.id);
+              commitBlocks(next, true, true);
+              return;
+            }
+
+            // Middle or end of line: split cleanly at the caret!
+            const updatedCurrent: EditorBlock = {
+              ...block,
+              html: split.beforeHtml,
+              strokes: isHtmlEmpty(split.beforeHtml) ? undefined : block.strokes,
+            };
+            const newBlock: EditorBlock = {
+              ...createEmptyBlock(nextType),
+              html: split.afterHtml,
+            };
+            const next = [...current];
+            next.splice(idx, 1, updatedCurrent, newBlock);
+            pendingFocusRef.current = { id: newBlock.id, mode: 'offset', offset: 0 };
+            setActiveId(newBlock.id);
+            commitBlocks(next, true, true);
+            return;
+          }
+
           const newBlock = createEmptyBlock(nextType);
           const next = [...current];
           next.splice(idx + 1, 0, newBlock);
-          pendingFocusRef.current = { id: newBlock.id, mode: 'end' };
+          pendingFocusRef.current = { id: newBlock.id, mode: 'offset', offset: 0 };
           setActiveId(newBlock.id);
           commitBlocks(next);
           return;
         }
 
-        if (event.key === 'Backspace' && plain.length === 0) {
-          if (block.type !== 'p') {
-            event.preventDefault();
-            const next = [...current];
-            next[idx] = { ...block, type: 'p', checked: undefined, html: '' };
-            pendingFocusRef.current = { id: block.id, mode: 'end' };
-            commitBlocks(next);
-            return;
-          }
-          if (idx > 0) {
-            event.preventDefault();
-            const prevBlock = current[idx - 1]!;
-            const next = current.filter((b) => b.id !== id);
-            const focusTarget =
-              prevBlock.type === 'divider' ? current[idx - 2]?.id ?? null : prevBlock.id;
-            pendingFocusRef.current = focusTarget ? { id: focusTarget, mode: 'end' } : null;
-            commitBlocks(next);
+        if (event.key === 'Backspace') {
+          const caretOffset = getBlockCaretOffset(event.currentTarget);
+          const atStart = plain.length === 0 || caretOffset === 0;
+          if (atStart) {
+            if (block.type !== 'p') {
+              event.preventDefault();
+              const next = [...current];
+              next[idx] = { ...block, type: 'p', checked: undefined };
+              pendingFocusRef.current = { id: block.id, mode: 'offset', offset: 0 };
+              commitBlocks(next);
+              return;
+            }
+            if (idx > 0) {
+              event.preventDefault();
+              const prevBlock = current[idx - 1]!;
+              if (prevBlock.type === 'divider') {
+                const next = current.filter((b) => b.id !== prevBlock.id);
+                pendingFocusRef.current = { id: block.id, mode: 'offset', offset: 0 };
+                commitBlocks(next);
+                return;
+              }
+              const joinOffset = htmlTextLength(prevBlock.html);
+              const mergedStrokes = [
+                ...(prevBlock.strokes ?? []),
+                ...(block.strokes ?? []),
+              ];
+              const merged: EditorBlock = {
+                ...prevBlock,
+                html: `${prevBlock.html}${block.html}`,
+                strokes: mergedStrokes.length > 0 ? mergedStrokes : undefined,
+              };
+              const next = [...current];
+              next.splice(idx - 1, 2, merged);
+              pendingFocusRef.current = {
+                id: merged.id,
+                mode: 'offset',
+                offset: joinOffset,
+              };
+              setActiveId(merged.id);
+              commitBlocks(next, true, true);
+              return;
+            }
           }
           return;
         }
 
+        if (event.key === 'Delete' && idx < current.length - 1) {
+          const caretOffset = getBlockCaretOffset(event.currentTarget);
+          if (caretOffset !== null && caretOffset >= plain.length) {
+            event.preventDefault();
+            const nextBlock = current[idx + 1]!;
+            if (nextBlock.type === 'divider') {
+              const next = current.filter((b) => b.id !== nextBlock.id);
+              pendingFocusRef.current = { id: block.id, mode: 'offset', offset: caretOffset };
+              commitBlocks(next);
+              return;
+            }
+            const mergedStrokes = [
+              ...(block.strokes ?? []),
+              ...(nextBlock.strokes ?? []),
+            ];
+            const merged: EditorBlock = {
+              ...block,
+              html: `${block.html}${nextBlock.html}`,
+              strokes: mergedStrokes.length > 0 ? mergedStrokes : undefined,
+            };
+            const next = [...current];
+            next.splice(idx, 2, merged);
+            pendingFocusRef.current = {
+              id: merged.id,
+              mode: 'offset',
+              offset: caretOffset,
+            };
+            commitBlocks(next, true, true);
+            return;
+          }
+        }
+
         if (event.key === 'ArrowUp' && idx > 0) {
-          const prev = current[idx - 1];
-          if (prev && prev.type !== 'divider') {
-            const sel = window.getSelection();
-            if (sel && sel.isCollapsed && sel.anchorOffset === 0) {
+          const caretOffset = getBlockCaretOffset(event.currentTarget);
+          if (caretOffset === 0) {
+            const prev = current[idx - 1];
+            const targetPrev =
+              prev?.type === 'divider' ? current[idx - 2] : prev;
+            if (targetPrev && targetPrev.type !== 'divider') {
               event.preventDefault();
-              focusElAtEnd(blockElsRef.current.get(prev.id));
+              focusElAtEnd(blockElsRef.current.get(targetPrev.id));
             }
           }
         }
 
         if (event.key === 'ArrowDown' && idx < current.length - 1) {
-          const nextB = current[idx + 1];
-          if (nextB && nextB.type !== 'divider') {
-            const sel = window.getSelection();
-            if (sel && sel.isCollapsed && sel.anchorOffset >= plain.length) {
+          const caretOffset = getBlockCaretOffset(event.currentTarget);
+          if (caretOffset !== null && caretOffset >= plain.length) {
+            const nextB = current[idx + 1];
+            const targetNext =
+              nextB?.type === 'divider' ? current[idx + 2] : nextB;
+            if (targetNext && targetNext.type !== 'divider') {
               event.preventDefault();
-              focusElAtEnd(blockElsRef.current.get(nextB.id));
+              focusElAtOffset(blockElsRef.current.get(targetNext.id), 0);
             }
           }
         }
       },
-      [commitBlocks, handleBlockInput],
+      [commitBlocks, handleBlockInput, handleUndo, handleRedo],
     );
 
     const toggleBlockType = useCallback(
@@ -1446,6 +1679,7 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
       ref,
       () => ({
         undo: handleUndo,
+        redo: handleRedo,
         setBlockType: toggleBlockType,
         insertDivider: insertDividerBlock,
         inlineFormat: applyInlineCommand,
@@ -1463,6 +1697,7 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
       }),
       [
         handleUndo,
+        handleRedo,
         toggleBlockType,
         insertDividerBlock,
         applyInlineCommand,
@@ -1539,6 +1774,7 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
             <EditableBlock
               key={block.id}
               block={block}
+              domSyncVersion={domSyncVersion}
               isOnlyBlock={blocks.length === 1}
               arrangeMode={arrangeMode}
               isDragging={isDragging}

@@ -12,6 +12,7 @@ describe('QuickMenu', () => {
     const onOpenSettings = vi.fn();
     const onChangeTheme = vi.fn();
     const onInstallApp = vi.fn();
+    const onUpdateApp = vi.fn();
 
     render(
       <QuickMenu
@@ -23,6 +24,7 @@ describe('QuickMenu', () => {
         onOpenSettings={onOpenSettings}
         onChangeTheme={onChangeTheme}
         onInstallApp={onInstallApp}
+        onUpdateApp={onUpdateApp}
       />,
     );
 
@@ -35,11 +37,17 @@ describe('QuickMenu', () => {
     expect(within(menu).getByRole('menuitem', { name: 'Calendar & journal' })).toBeInTheDocument();
     expect(within(menu).getByRole('menuitem', { name: 'Settings & backup' })).toBeInTheDocument();
     expect(within(menu).getByRole('menuitem', { name: 'Download app' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Update app' })).toBeInTheDocument();
 
-    await user.click(within(menu).getByRole('menuitemradio', { name: 'Dark' }));
+    await user.click(within(menu).getByRole('menuitem', { name: 'Update app' }));
+    expect(onUpdateApp).toHaveBeenCalledTimes(1);
+
+    await user.click(trigger);
+    const menuAgain = screen.getByRole('menu', { name: 'All features' });
+    await user.click(within(menuAgain).getByRole('menuitemradio', { name: 'Dark' }));
     expect(onChangeTheme).toHaveBeenCalledWith('dark');
 
-    await user.click(within(menu).getByRole('menuitem', { name: 'Settings & backup' }));
+    await user.click(within(menuAgain).getByRole('menuitem', { name: 'Settings & backup' }));
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('menu', { name: 'All features' })).not.toBeInTheDocument();
 

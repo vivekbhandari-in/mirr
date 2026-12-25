@@ -368,6 +368,7 @@ export function App() {
           onOpenCalendar={() => setActiveTab('journal')}
           onOpenSettings={() => setActiveTab('settings')}
           onChangeTheme={(theme) => void handleUpdateSettings({ theme })}
+          onUpdateApp={() => void appUpdater.forceUpdateApp()}
           onInstallApp={
             !installPrompt.isInstalled
               ? () => {
@@ -409,6 +410,7 @@ export function App() {
           hasNativeInstallPrompt={installPrompt.hasNativePrompt}
           onInstallApp={installPrompt.triggerInstall}
           onCheckUpdates={appUpdater.checkForUpdates}
+          onForceUpdate={appUpdater.forceUpdateApp}
           onBack={() => setActiveTab('home')}
           onOpenJournal={() => setActiveTab('journal')}
           onUpdateSettings={handleUpdateSettings}

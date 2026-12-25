@@ -9,6 +9,7 @@ export interface AppUpdaterState {
   checking: boolean;
   applyUpdate: () => Promise<void>;
   checkForUpdates: () => Promise<UpdateCheckResult>;
+  forceUpdateApp: () => Promise<void>;
 }
 
 /**
@@ -87,6 +88,43 @@ export function useAppUpdater(
       setChecking(false);
     }
   }, []);
+
+  const forceUpdateApp = useCallback(async () => {
+    setChecking(true);
+    try {
+      await flushSafe();
+
+      // Update service worker if available
+      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+        const reg =
+          registrationRef.current ?? (await navigator.serviceWorker.getRegistration());
+        if (reg) {
+          registrationRef.current = reg;
+          await reg.update().catch(() => undefined);
+          if (reg.waiting) {
+            setUpdateReady(false);
+            if (updateSwRef.current) {
+              await updateSwRef.current(true);
+              return;
+            }
+          }
+        }
+      }
+
+      // Clear ONLY Cache Storage (Workbox/HTTP assets) — NEVER IndexedDB (mirr-db)!
+      if (typeof caches !== 'undefined') {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((key) => caches.delete(key)));
+      }
+    } catch {
+      // Fall through to reload so user still gets a fresh network check.
+    } finally {
+      setChecking(false);
+    }
+
+    reloadingRef.current = false;
+    await triggerReload();
+  }, [flushSafe, triggerReload]);
 
   useEffect(() => {
     if (
@@ -173,5 +211,6 @@ export function useAppUpdater(
     checking,
     applyUpdate,
     checkForUpdates,
+    forceUpdateApp,
   };
 }

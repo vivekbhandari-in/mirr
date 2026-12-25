@@ -35,6 +35,7 @@ interface HomeViewProps {
   onOpenSettings: () => void;
   onChangeTheme: (theme: ThemePreference) => void;
   onInstallApp?: () => void;
+  onUpdateApp?: () => void;
   onSelectDate: (dateKey: string) => void;
   onStartWriting: () => void;
   onStartDrawing: () => void;
@@ -66,6 +67,7 @@ export function HomeView({
   onOpenSettings,
   onChangeTheme,
   onInstallApp,
+  onUpdateApp,
   onSelectDate,
   onStartWriting,
   onStartDrawing,
@@ -197,6 +199,7 @@ export function HomeView({
                   onOpenSettings={onOpenSettings}
                   onChangeTheme={onChangeTheme}
                   onInstallApp={onInstallApp}
+                  onUpdateApp={onUpdateApp}
                 />
               </>
             }
