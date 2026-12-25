@@ -185,6 +185,19 @@ export function EditorSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, date]);
 
+  // Hydrate binary sketch/annotation Blobs when loaded lazily for the active date
+  useEffect(() => {
+    if (!open || !date || !initialEntry || initialEntry.date !== date) return;
+    if (initialEntry.sketchDataUrl && !sketchRef.current) {
+      setSketchDataUrl(initialEntry.sketchDataUrl);
+      sketchRef.current = initialEntry.sketchDataUrl;
+    }
+    if (initialEntry.annotationDataUrl && !annotationRef.current) {
+      setAnnotationDataUrl(initialEntry.annotationDataUrl);
+      annotationRef.current = initialEntry.annotationDataUrl;
+    }
+  }, [open, date, initialEntry]);
+
   useEffect(() => {
     if (!registerFlushHandler) return;
     if (!open) {

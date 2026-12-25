@@ -28,6 +28,7 @@ interface SettingsViewProps {
   onInstallApp?: () => Promise<'accepted' | 'dismissed' | 'unavailable'>;
   onCheckUpdates?: () => Promise<UpdateCheckResult>;
   onForceUpdate?: () => Promise<void>;
+  onGetExportEntries?: () => Promise<JournalEntry[]>;
   onBack: () => void;
   onOpenJournal: () => void;
   onUpdateSettings: (patch: Partial<Omit<Settings, 'id'>>) => Promise<void>;
@@ -50,6 +51,7 @@ export function SettingsView({
   onInstallApp,
   onCheckUpdates,
   onForceUpdate,
+  onGetExportEntries,
   onBack,
   onOpenJournal,
   onUpdateSettings,
@@ -156,12 +158,13 @@ export function SettingsView({
     }
   };
 
-  const handleExportJson = () => {
+  const handleExportJson = async () => {
     if (entries.length === 0) {
       onToast('No entries to export yet.');
       return;
     }
-    const content = formatEntriesAsJson(entries, settings);
+    const exportSource = onGetExportEntries ? await onGetExportEntries() : entries;
+    const content = formatEntriesAsJson(exportSource, settings);
     downloadTextFile(
       `mirr-journal-${getTodayKey()}.json`,
       content,
@@ -405,7 +408,7 @@ export function SettingsView({
           </button>
           <button
             type="button"
-            onClick={handleExportJson}
+            onClick={() => void handleExportJson()}
             className="glass-btn ghost-btn flex min-h-[48px] items-center justify-center gap-2 rounded-full px-4"
             style={{ fontSize: 'var(--text-sm)' }}
           >

@@ -67,7 +67,7 @@ describe('entries service', () => {
     const pSketch = service.saveEntry({
       date: '2026-12-25',
       content: 'Fresh text',
-      sketchDataUrl: 'data:image/png;base64,sketch123',
+      sketchDataUrl: 'data:image/png;base64,c2tldGNoMTIz',
       tags: ['Morning'],
     });
     const pTag = service.saveEntry({
@@ -80,7 +80,7 @@ describe('entries service', () => {
 
     const saved = await service.getEntryByDate('2026-12-25');
     expect(saved?.content).toBe('Fresh text');
-    expect(saved?.sketchDataUrl).toBe('data:image/png;base64,sketch123');
+    expect(saved?.sketchDataUrl).toBe('data:image/png;base64,c2tldGNoMTIz');
     expect(saved?.tags).toEqual(['Morning']);
     expect(saved?.sealedUntil).toBe('2027-01-01');
   });
@@ -135,16 +135,16 @@ describe('entries service', () => {
     const saved = await service.saveEntry({
       date: '2026-12-24',
       content: '',
-      sketchDataUrl: 'data:image/png;base64,abc123',
+      sketchDataUrl: 'data:image/png;base64,YWJjMTIz',
     });
     expect(saved).not.toBeNull();
-    expect(saved?.sketchDataUrl).toBe('data:image/png;base64,abc123');
+    expect(saved?.sketchDataUrl).toBe('data:image/png;base64,YWJjMTIz');
 
     const withText = await service.saveEntry({
       date: '2026-12-24',
       content: 'Caption for my sketch',
     });
-    expect(withText?.sketchDataUrl).toBe('data:image/png;base64,abc123');
+    expect(withText?.sketchDataUrl).toBe('data:image/png;base64,YWJjMTIz');
 
     // Clearing both text and sketch removes entry cleanly
     const cleared = await service.saveEntry({
@@ -160,7 +160,7 @@ describe('entries service', () => {
     const top = await service.saveEntry({
       date: '2026-12-24',
       content: 'Note text',
-      sketchDataUrl: 'data:image/png;base64,xyz',
+      sketchDataUrl: 'data:image/png;base64,eHl6',
       sketchPosition: 'top',
     });
     expect(top?.sketchPosition).toBe('top');
@@ -171,21 +171,21 @@ describe('entries service', () => {
       sketchPosition: 'bottom',
     });
     expect(bottom?.sketchPosition).toBe('bottom');
-    expect(bottom?.sketchDataUrl).toBe('data:image/png;base64,xyz');
+    expect(bottom?.sketchDataUrl).toBe('data:image/png;base64,eHl6');
   });
 
   it('persists annotationDataUrl over text and cleans up when all layers are cleared', async () => {
     await service.saveEntry({
       date: '2026-12-24',
       content: 'Highlighted memory',
-      annotationDataUrl: 'data:image/png;base64,ink999',
+      annotationDataUrl: 'data:image/png;base64,aW5rOTk5',
     });
 
     const edited = await service.saveEntry({
       date: '2026-12-24',
       content: 'Highlighted memory edited',
     });
-    expect(edited?.annotationDataUrl).toBe('data:image/png;base64,ink999');
+    expect(edited?.annotationDataUrl).toBe('data:image/png;base64,aW5rOTk5');
 
     const cleared = await service.saveEntry({
       date: '2026-12-24',
@@ -285,5 +285,36 @@ describe('entries service', () => {
     expect(replaceResult).toEqual({ imported: 1, skipped: 0 });
     expect(await service.getAllEntries()).toHaveLength(1);
     expect((await service.getEntryByDate('2026-12-10'))?.content).toBe('Only this entry');
+  });
+
+  it('stores sketches as binary Blobs in assets table without inline Base64 bloat in entries', async () => {
+    const dataUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const saved = await service.saveEntry({
+      date: '2026-12-26',
+      content: 'Blob test',
+      sketchDataUrl: dataUrl,
+    });
+    expect(saved?.hasSketch).toBe(true);
+    expect(saved?.sketchDataUrl).toBe(dataUrl);
+
+    // Raw entry row in IndexedDB must NOT contain inline Base64 string!
+    const rawRow = await db.entries.where('date').equals('2026-12-26').first();
+    expect(rawRow?.hasSketch).toBe(true);
+    expect(rawRow?.sketchDataUrl).toBeUndefined();
+
+    // Asset table stores binary ArrayBuffer (cross-browser safe incl. iOS Safari)
+    const assetRows = await db.assets.where('date').equals('2026-12-26').toArray();
+    expect(assetRows).toHaveLength(1);
+    expect(assetRows[0]?.bytes.byteLength).toBeGreaterThan(0);
+
+    // getAllEntries stays lightweight; getAllEntriesWithAssets hydrates for backup export
+    const lightweight = await service.getAllEntries();
+    expect(lightweight[0]?.sketchDataUrl).toBeUndefined();
+    const hydrated = await service.getAllEntriesWithAssets();
+    expect(hydrated[0]?.sketchDataUrl).toBe(dataUrl);
+
+    // Deleting entry removes its binary Blob too
+    await service.deleteEntry('2026-12-26');
+    expect(await db.assets.count()).toBe(0);
   });
 });

@@ -53,6 +53,12 @@ export function App() {
 
   const [editorDate, setEditorDate] = useState<string | null>(null);
   const [editorInitialMode, setEditorInitialMode] = useState<EditorMode>('write');
+  const [editorHydratedEntry, setEditorHydratedEntry] = useState<JournalEntry | undefined>(
+    undefined,
+  );
+  const [assetCache, setAssetCache] = useState<
+    Record<string, { sketchDataUrl?: string; annotationDataUrl?: string }>
+  >({});
   const [showSplash, setShowSplash] = useState<boolean>(() => shouldShowSplash());
   const [isLocked, setIsLocked] = useState(false);
   const [isVeiled, setIsVeiled] = useState(false);
@@ -138,15 +144,37 @@ export function App() {
 
   const entryDates = useMemo(() => new Set(entries.map((e) => e.date)), [entries]);
   const todayKey = useTodayKey();
+
+  const attachCachedAssets = useCallback(
+    (entry: JournalEntry | undefined): JournalEntry | undefined => {
+      if (!entry) return undefined;
+      const cached = assetCache[entry.id];
+      if (!cached) return entry;
+      return {
+        ...entry,
+        sketchDataUrl: entry.sketchDataUrl ?? cached.sketchDataUrl,
+        annotationDataUrl: entry.annotationDataUrl ?? cached.annotationDataUrl,
+      };
+    },
+    [assetCache],
+  );
+
   const todayEntry = useMemo(
-    () => entries.find((e) => e.date === todayKey),
-    [entries, todayKey],
+    () => attachCachedAssets(entries.find((e) => e.date === todayKey)),
+    [entries, todayKey, attachCachedAssets],
   );
-  const activeEditorEntry = useMemo(
-    () => (editorDate ? entries.find((e) => e.date === editorDate) : undefined),
-    [entries, editorDate],
-  );
-  const echo = useMemo(() => findEchoEntry(entries, todayKey), [entries, todayKey]);
+  const activeEditorEntry = useMemo(() => {
+    if (!editorDate) return undefined;
+    if (editorHydratedEntry && editorHydratedEntry.date === editorDate) {
+      return editorHydratedEntry;
+    }
+    return attachCachedAssets(entries.find((e) => e.date === editorDate));
+  }, [entries, editorDate, editorHydratedEntry, attachCachedAssets]);
+  const echo = useMemo(() => {
+    const raw = findEchoEntry(entries, todayKey);
+    if (!raw) return null;
+    return { ...raw, entry: attachCachedAssets(raw.entry) ?? raw.entry };
+  }, [entries, todayKey, attachCachedAssets]);
 
   const recentEntries = useMemo(() => {
     const echoDate = echo?.entry.date;
@@ -157,8 +185,70 @@ export function App() {
           entry.date !== echoDate &&
           !isEntrySealed(entry, todayKey),
       )
-      .slice(0, 2);
-  }, [entries, todayKey, echo]);
+      .slice(0, 2)
+      .map((entry) => attachCachedAssets(entry) ?? entry);
+  }, [entries, todayKey, echo, attachCachedAssets]);
+
+  // Lazily hydrate ONLY the <=4 visible Home entries that actually own image Blobs
+  useEffect(() => {
+    if (!loaded) return;
+    const candidates = [
+      entries.find((e) => e.date === todayKey),
+      echo?.entry,
+      ...entries
+        .filter((e) => e.date !== todayKey && e.date !== echo?.entry.date && !isEntrySealed(e, todayKey))
+        .slice(0, 2),
+    ].filter((e): e is JournalEntry =>
+      Boolean(e && (e.hasSketch || e.hasAnnotation) && !assetCache[e.id]),
+    );
+    if (candidates.length === 0) return;
+
+    let cancelled = false;
+    void Promise.all(
+      candidates.map(async (entry) => ({
+        id: entry.id,
+        assets: await entriesService.getEntryAssets(entry.id),
+      })),
+    ).then((loadedList) => {
+      if (cancelled) return;
+      setAssetCache((prev) => {
+        const next = { ...prev };
+        for (const item of loadedList) {
+          next[item.id] = item.assets;
+        }
+        return next;
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [loaded, entries, todayKey, echo?.entry.date, assetCache]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Lazily hydrate the open editor entry's binary Blobs from Dexie `assets`
+  useEffect(() => {
+    if (!editorDate) {
+      setEditorHydratedEntry(undefined);
+      return;
+    }
+    let cancelled = false;
+    void entriesService.getEntryByDate(editorDate).then((full) => {
+      if (!cancelled && full) {
+        setEditorHydratedEntry(full);
+        if (full.hasSketch || full.hasAnnotation) {
+          setAssetCache((prev) => ({
+            ...prev,
+            [full.id]: {
+              sketchDataUrl: full.sketchDataUrl,
+              annotationDataUrl: full.annotationDataUrl,
+            },
+          }));
+        }
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [editorDate]);
 
   const browsableDates = useMemo(() => {
     return entries
@@ -221,12 +311,29 @@ export function App() {
   }, [loaded, activeTab, editorOpen, welcomeOpen, isLocked, openEditor, todayKey]);
 
   const handleEntrySaved = useCallback((saved: JournalEntry | null, dateKey: string) => {
+    if (saved) {
+      setAssetCache((prev) => ({
+        ...prev,
+        [saved.id]: {
+          sketchDataUrl: saved.sketchDataUrl,
+          annotationDataUrl: saved.annotationDataUrl,
+        },
+      }));
+      if (editorDate === dateKey) {
+        setEditorHydratedEntry(saved);
+      }
+    }
     setEntries((prev) => {
       const without = prev.filter((e) => e.date !== dateKey);
       if (!saved) return without;
-      return [saved, ...without].sort((a, b) => b.date.localeCompare(a.date));
+      const lightweight: JournalEntry = {
+        ...saved,
+        sketchDataUrl: undefined,
+        annotationDataUrl: undefined,
+      };
+      return [lightweight, ...without].sort((a, b) => b.date.localeCompare(a.date));
     });
-  }, []);
+  }, [editorDate]);
 
   const handleUnsealEntry = useCallback(
     async (dateKey: string) => {
@@ -239,11 +346,19 @@ export function App() {
 
   const handleDeleteEntry = useCallback(
     async (dateKey: string) => {
+      const removed = entries.find((e) => e.date === dateKey);
       await entriesService.deleteEntry(dateKey);
       setEntries((prev) => prev.filter((e) => e.date !== dateKey));
+      if (removed) {
+        setAssetCache((prev) => {
+          const next = { ...prev };
+          delete next[removed.id];
+          return next;
+        });
+      }
       showToast('Page deleted.');
     },
-    [showToast],
+    [entries, showToast],
   );
 
   const handleEditorClose = useCallback(
@@ -275,6 +390,8 @@ export function App() {
   const handleResetAllData = useCallback(async () => {
     const reset = await settingsService.resetAllData();
     setEntries([]);
+    setAssetCache({});
+    setEditorHydratedEntry(undefined);
     setSettings(reset);
     setEditorDate(null);
     setIsLocked(false);
@@ -441,6 +558,7 @@ export function App() {
             onInstallApp={installPrompt.triggerInstall}
             onCheckUpdates={appUpdater.checkForUpdates}
             onForceUpdate={appUpdater.forceUpdateApp}
+            onGetExportEntries={() => entriesService.getAllEntriesWithAssets()}
             onBack={() => setActiveTab('home')}
             onOpenJournal={() => setActiveTab('journal')}
             onUpdateSettings={handleUpdateSettings}

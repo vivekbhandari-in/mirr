@@ -283,7 +283,7 @@ export function JournalView({
                               month: 'long',
                             })}`
                           : stripMarkdownForPreview(entry.content) ||
-                            (entry.sketchDataUrl
+                            (entry.hasSketch || entry.sketchDataUrl
                               ? 'Sketch page'
                               : entry.blockAnnotations && entry.blockAnnotations.length > 0
                                 ? 'Annotated page'
