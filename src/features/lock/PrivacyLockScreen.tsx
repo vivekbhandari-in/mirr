@@ -1,5 +1,5 @@
 import { Delete } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 interface PrivacyLockScreenProps {
   mode: 'unlock' | 'setup';
@@ -22,6 +22,19 @@ export function PrivacyLockScreen({
   const [error, setError] = useState<string | null>(null);
   const [shaking, setShaking] = useState(false);
   const [checking, setChecking] = useState(false);
+  const submitTimerRef = useRef<number | null>(null);
+  const shakeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (submitTimerRef.current !== null) {
+        window.clearTimeout(submitTimerRef.current);
+      }
+      if (shakeTimerRef.current !== null) {
+        window.clearTimeout(shakeTimerRef.current);
+      }
+    };
+  }, []);
 
   const heading = title ?? (mode === 'setup' ? 'Choose a 4-digit passcode' : 'MIRR');
   const caption =
@@ -39,7 +52,13 @@ export function PrivacyLockScreen({
           setError(mode === 'setup' ? 'Try four digits.' : 'Wrong passcode. Try again.');
           setShaking(true);
           setDigits('');
-          window.setTimeout(() => setShaking(false), 360);
+          if (shakeTimerRef.current !== null) {
+            window.clearTimeout(shakeTimerRef.current);
+          }
+          shakeTimerRef.current = window.setTimeout(() => {
+            shakeTimerRef.current = null;
+            setShaking(false);
+          }, 360);
         } else {
           setDigits('');
           setError(null);
@@ -59,7 +78,11 @@ export function PrivacyLockScreen({
         if (prev.length >= 4) return prev;
         const next = `${prev}${digit}`;
         if (next.length === 4) {
-          window.setTimeout(() => {
+          if (submitTimerRef.current !== null) {
+            window.clearTimeout(submitTimerRef.current);
+          }
+          submitTimerRef.current = window.setTimeout(() => {
+            submitTimerRef.current = null;
             void submit(next);
           }, 90);
         }

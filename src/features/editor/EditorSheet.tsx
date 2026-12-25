@@ -87,11 +87,12 @@ export function EditorSheet({
     hasSelection: false,
     activeBlockType: 'p',
     canUndo: false,
+    canRedo: false,
     isFocused: false,
   });
 
   const editorRef = useRef<NotionEditorHandle | null>(null);
-  const activeSessionRef = useRef<string | null>(null);
+  const activeSessionRef = useRef<string | null>(open && date ? `${date}` : null);
   const closingRef = useRef(false);
   const lastSavedRef = useRef<JournalEntry | null | undefined>(undefined);
   const sealedUntilRef = useRef<string | null>(initialEntry?.sealedUntil ?? null);
@@ -432,6 +433,7 @@ export function EditorSheet({
   );
 
   const handleBarUndo = useCallback(() => editorRef.current?.undo(), []);
+  const handleBarRedo = useCallback(() => editorRef.current?.redo(), []);
   const handleBarToggleDraw = useCallback(() => {
     editorRef.current?.flushPending();
     editorRef.current?.blur();
@@ -892,10 +894,12 @@ export function EditorSheet({
         hasSelection={selectionState.hasSelection}
         activeBlockType={selectionState.activeBlockType}
         canUndo={selectionState.canUndo}
+        canRedo={selectionState.canRedo}
         drawOpen={drawOpen}
         annotateOpen={annotateOpen}
         arrangeMode={arrangeMode}
         onUndo={handleBarUndo}
+        onRedo={handleBarRedo}
         onToggleDraw={handleBarToggleDraw}
         onToggleAnnotate={handleBarToggleAnnotate}
         onToggleArrange={handleBarToggleArrange}

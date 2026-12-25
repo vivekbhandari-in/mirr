@@ -4,6 +4,7 @@ import {
   formatEntriesAsJson,
   formatEntriesAsMarkdown,
   formatReminderIcs,
+  parseJsonBackup,
 } from './export';
 
 const SAMPLE_ENTRIES: JournalEntry[] = [
@@ -48,6 +49,41 @@ describe('export service', () => {
     expect(parsed.app).toBe('MIRR');
     expect(parsed.preferredName).toBe('Adnan');
     expect(parsed.entries).toHaveLength(2);
+  });
+
+  it('excludes sealed future capsules from Markdown when requested', () => {
+    const withSealed: JournalEntry[] = [
+      ...SAMPLE_ENTRIES,
+      {
+        id: 'c',
+        date: '2026-12-25',
+        content: 'Future birthday secret',
+        sealedUntil: '2027-06-01',
+        createdAt: 500,
+        updatedAt: 600,
+      },
+    ];
+    const filtered = formatEntriesAsMarkdown(withSealed, {
+      excludeSealed: true,
+      todayKey: '2026-12-26',
+    });
+    expect(filtered).toContain('Took a slow walk.');
+    expect(filtered).not.toContain('Future birthday secret');
+
+    const included = formatEntriesAsMarkdown(withSealed, {
+      excludeSealed: false,
+      todayKey: '2026-12-26',
+    });
+    expect(included).toContain('Future birthday secret');
+  });
+
+  it('validates and parses MIRR JSON backups and rejects invalid files', () => {
+    const raw = formatEntriesAsJson(SAMPLE_ENTRIES, { preferredName: 'Adnan' });
+    const parsed = parseJsonBackup(raw);
+    expect(parsed.preferredName).toBe('Adnan');
+    expect(parsed.entries).toHaveLength(2);
+    expect(() => parseJsonBackup('{not json')).toThrow(/not valid JSON/i);
+    expect(() => parseJsonBackup('{"app":"OTHER","entries":[]}')).toThrow(/MIRR/i);
   });
 
   it('generates a valid daily repeating .ics calendar reminder', () => {

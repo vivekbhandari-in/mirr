@@ -9,10 +9,14 @@ describe('lock service', () => {
     expect(isValidPin('12ab')).toBe(false);
   });
 
-  it('hashes and verifies passcodes without storing plaintext', async () => {
-    const hash = await hashPasscode('2580');
-    expect(hash).not.toContain('2580');
-    expect(await verifyPasscode('2580', hash)).toBe(true);
-    expect(await verifyPasscode('1234', hash)).toBe(false);
+  it('hashes and verifies passcodes with per-device random salts without storing plaintext', async () => {
+    const hash1 = await hashPasscode('2580');
+    const hash2 = await hashPasscode('2580');
+    expect(hash1.startsWith('v2$')).toBe(true);
+    expect(hash1).not.toBe(hash2);
+    expect(hash1).not.toContain('2580');
+    expect(await verifyPasscode('2580', hash1)).toBe(true);
+    expect(await verifyPasscode('2580', hash2)).toBe(true);
+    expect(await verifyPasscode('1234', hash1)).toBe(false);
   });
 });

@@ -13,6 +13,7 @@ import {
   Minus,
   Plus,
   Quote,
+  Redo2,
   Sparkles,
   Strikethrough,
   Underline,
@@ -26,12 +27,14 @@ interface KeyboardGlassBarProps {
   keyboardOffset: number;
   keyboardOpen: boolean;
   hasSelection: boolean;
-  activeBlockType: BlockType;
+  activeBlockType: BlockType | 'mixed';
   canUndo: boolean;
+  canRedo?: boolean;
   drawOpen: boolean;
   annotateOpen: boolean;
   arrangeMode: boolean;
   onUndo: () => void;
+  onRedo?: () => void;
   onToggleDraw: () => void;
   onToggleAnnotate: () => void;
   onToggleArrange: () => void;
@@ -90,10 +93,12 @@ export const KeyboardGlassBar = memo(function KeyboardGlassBar({
   hasSelection,
   activeBlockType,
   canUndo,
+  canRedo = false,
   drawOpen,
   annotateOpen,
   arrangeMode,
   onUndo,
+  onRedo,
   onToggleDraw,
   onToggleAnnotate,
   onToggleArrange,
@@ -462,8 +467,25 @@ export const KeyboardGlassBar = memo(function KeyboardGlassBar({
                 opacity: canUndo ? 1 : 0.34,
               }}
             >
-              <Undo2 size={18} strokeWidth={1.85} aria-hidden="true" />
+              <Undo2 size={17} strokeWidth={1.85} aria-hidden="true" />
             </button>
+
+            {onRedo && (
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={onRedo}
+                disabled={!canRedo}
+                aria-label="Redo"
+                className="ghost-btn flex h-10 min-h-[40px] flex-1 items-center justify-center rounded-full border-0 bg-transparent"
+                style={{
+                  color: 'var(--ink)',
+                  opacity: canRedo ? 1 : 0.34,
+                }}
+              >
+                <Redo2 size={17} strokeWidth={1.85} aria-hidden="true" />
+              </button>
+            )}
 
             <span aria-hidden="true" className="h-5 w-px flex-none" style={{ backgroundColor: 'var(--line)' }} />
 

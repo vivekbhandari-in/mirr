@@ -4,13 +4,14 @@ import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { TopBar } from '../../components/TopBar';
 import { formatDisplayDate, getTodayKey } from '../../services/date';
 import type { JournalEntry } from '../../services/db';
-import { isEntrySealed } from '../../services/entries';
+import { filterEntries, isEntrySealed } from '../../services/entries';
 import { stripMarkdownForPreview } from '../editor/markdownFormat';
 import { MonthCalendar } from './MonthCalendar';
 
 interface JournalViewProps {
   entries: readonly JournalEntry[];
   entryDates: ReadonlySet<string>;
+  todayKey?: string;
   onBack: () => void;
   onOpenSettings: () => void;
   onSelectDate: (dateKey: string) => void;
@@ -22,6 +23,7 @@ interface JournalViewProps {
 export function JournalView({
   entries,
   entryDates,
+  todayKey: todayKeyProp,
   onBack,
   onOpenSettings,
   onSelectDate,
@@ -37,7 +39,7 @@ export function JournalView({
   });
   const [pendingDeleteDate, setPendingDeleteDate] = useState<string | null>(null);
   const [pendingUnsealEntry, setPendingUnsealEntry] = useState<JournalEntry | null>(null);
-  const todayKey = getTodayKey();
+  const todayKey = todayKeyProp ?? getTodayKey();
 
   const availableTags = useMemo(() => {
     const set = new Set<string>();
@@ -49,17 +51,10 @@ export function JournalView({
     return Array.from(set).sort();
   }, [entries]);
 
-  const filteredEntries = useMemo(() => {
-    const trimmed = query.trim().toLowerCase();
-    return entries.filter((entry) => {
-      if (activeTag && !entry.tags?.includes(activeTag)) return false;
-      if (!trimmed) return true;
-      const sealed = isEntrySealed(entry, todayKey);
-      if (!sealed && entry.content.toLowerCase().includes(trimmed)) return true;
-      if (entry.date.includes(trimmed)) return true;
-      return formatDisplayDate(entry.date).toLowerCase().includes(trimmed);
-    });
-  }, [entries, query, activeTag, todayKey]);
+  const filteredEntries = useMemo(
+    () => filterEntries(entries, query, activeTag, todayKey),
+    [entries, query, activeTag, todayKey],
+  );
 
   const handlePrevMonth = () => {
     setCalendarMonth((prev) => {
@@ -288,7 +283,11 @@ export function JournalView({
                               month: 'long',
                             })}`
                           : stripMarkdownForPreview(entry.content) ||
-                            (entry.sketchDataUrl ? 'Sketch page' : '')}
+                            (entry.sketchDataUrl
+                              ? 'Sketch page'
+                              : entry.blockAnnotations && entry.blockAnnotations.length > 0
+                                ? 'Annotated page'
+                                : '')}
                       </span>
                     </button>
                     <button

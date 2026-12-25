@@ -33,6 +33,24 @@ export function isEntrySealed(
   return entry.sealedUntil > todayKey;
 }
 
+export function filterEntries(
+  entries: readonly JournalEntry[],
+  query: string,
+  tag: string | null = null,
+  todayKey?: string,
+): JournalEntry[] {
+  const trimmed = query.trim().toLowerCase();
+  return entries.filter((entry) => {
+    if (tag && !entry.tags?.includes(tag)) return false;
+    if (!trimmed) return true;
+    // Never expose sealed capsule content through search.
+    const sealed = todayKey ? isEntrySealed(entry, todayKey) : false;
+    if (!sealed && entry.content.toLowerCase().includes(trimmed)) return true;
+    if (entry.date.includes(trimmed)) return true;
+    return formatDisplayDate(entry.date).toLowerCase().includes(trimmed);
+  });
+}
+
 /**
  * Serialized per-date write queue ensures an older async save or delete
  * can never overwrite or resurrect a newer one.
@@ -187,16 +205,45 @@ export function createEntriesService(database: MirrDatabase = db) {
     todayKey?: string,
   ): Promise<JournalEntry[]> {
     const all = await getAllEntries();
-    const trimmed = query.trim().toLowerCase();
-    if (!trimmed) return all;
+    return filterEntries(all, query, null, todayKey);
+  }
 
-    return all.filter((entry) => {
-      // Never expose sealed capsule content through search.
-      const sealed = todayKey ? isEntrySealed(entry, todayKey) : false;
-      if (!sealed && entry.content.toLowerCase().includes(trimmed)) return true;
-      if (entry.date.includes(trimmed)) return true;
-      return formatDisplayDate(entry.date).toLowerCase().includes(trimmed);
+  async function importEntries(
+    incoming: readonly JournalEntry[],
+    mode: 'merge' | 'replace',
+  ): Promise<{ imported: number; skipped: number }> {
+    let imported = 0;
+    let skipped = 0;
+
+    await database.transaction('rw', database.entries, async () => {
+      if (mode === 'replace') {
+        await database.entries.clear();
+        for (const item of incoming) {
+          await database.entries.put({ ...item });
+          imported += 1;
+        }
+        return;
+      }
+
+      for (const item of incoming) {
+        const existing = await database.entries.where('date').equals(item.date).first();
+        if (!existing) {
+          await database.entries.put({ ...item });
+          imported += 1;
+        } else if (item.updatedAt > existing.updatedAt) {
+          await database.entries.put({
+            ...item,
+            id: existing.id,
+            createdAt: Math.min(existing.createdAt, item.createdAt),
+          });
+          imported += 1;
+        } else {
+          skipped += 1;
+        }
+      }
     });
+
+    return { imported, skipped };
   }
 
   return {
@@ -210,6 +257,7 @@ export function createEntriesService(database: MirrDatabase = db) {
     deleteEntry,
     clearAllEntries,
     searchEntries,
+    importEntries,
   };
 }
 

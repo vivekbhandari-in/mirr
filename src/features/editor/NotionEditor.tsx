@@ -67,8 +67,9 @@ export interface NotionEditorHandle {
 
 export interface EditorSelectionState {
   hasSelection: boolean;
-  activeBlockType: BlockType;
+  activeBlockType: BlockType | 'mixed';
   canUndo: boolean;
+  canRedo: boolean;
   isFocused: boolean;
 }
 
@@ -675,6 +676,7 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
     const [activeId, setActiveId] = useState<string | null>(null);
     const [hasSelection, setHasSelection] = useState(false);
     const [canUndo, setCanUndo] = useState(false);
+    const [canRedo, setCanRedo] = useState(false);
     const [domSyncVersion, setDomSyncVersion] = useState(0);
     const [isFocused, setIsFocused] = useState(false);
 
@@ -752,11 +754,32 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
 
     // Emit live selection + block state ONLY when values actually change
     useEffect(() => {
-      const activeBlock = blocksRef.current.find((b) => b.id === activeId);
+      let computedType: BlockType | 'mixed' = 'p';
+      if (hasSelection) {
+        const ids = getBlockIdsForSelection(
+          blocksRef.current,
+          blockElsRef.current,
+          activeId,
+        );
+        const selectedBlocks = blocksRef.current.filter(
+          (b) => ids.includes(b.id) && b.type !== 'divider',
+        );
+        if (selectedBlocks.length > 0) {
+          const firstType = selectedBlocks[0]!.type;
+          computedType = selectedBlocks.every((b) => b.type === firstType)
+            ? firstType
+            : 'mixed';
+        }
+      } else {
+        const activeBlock = blocksRef.current.find((b) => b.id === activeId);
+        computedType = activeBlock?.type ?? 'p';
+      }
+
       const nextState: EditorSelectionState = {
         hasSelection,
-        activeBlockType: activeBlock?.type ?? 'p',
+        activeBlockType: computedType,
         canUndo,
+        canRedo,
         isFocused,
       };
       const prev = lastEmittedSelectionRef.current;
@@ -765,13 +788,14 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
         prev.hasSelection === nextState.hasSelection &&
         prev.activeBlockType === nextState.activeBlockType &&
         prev.canUndo === nextState.canUndo &&
+        prev.canRedo === nextState.canRedo &&
         prev.isFocused === nextState.isFocused
       ) {
         return;
       }
       lastEmittedSelectionRef.current = nextState;
       onSelectionStateChangeRef.current?.(nextState);
-    }, [hasSelection, activeId, blocks, canUndo, isFocused]);
+    }, [hasSelection, activeId, blocks, canUndo, canRedo, isFocused]);
 
     // Track real-time text selection inside this editor (rAF-throttled)
     useEffect(() => {
@@ -821,6 +845,7 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
         redoStackRef.current = [];
         lastTypingUndoAtRef.current = 0;
         setCanUndo(false);
+        setCanRedo(false);
         setDomSyncVersion((v) => v + 1);
         setBlocks(next);
         setActiveId(next[0]?.id ?? null);
@@ -869,6 +894,7 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
       undoStackRef.current = nextStack;
       redoStackRef.current = [];
       setCanUndo((prev) => (prev ? prev : true));
+      setCanRedo((prev) => (prev ? false : prev));
     }, []);
 
     const commitBlocks = useCallback(
@@ -901,6 +927,7 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
       redoStackRef.current = [...redoStackRef.current.slice(-24), cloneBlocks(blocksRef.current)];
       lastTypingUndoAtRef.current = 0;
       setCanUndo(undoStackRef.current.length > 0);
+      setCanRedo(true);
       if (emitTimerRef.current !== null) {
         window.clearTimeout(emitTimerRef.current);
         emitTimerRef.current = null;
@@ -928,6 +955,7 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
       undoStackRef.current = [...undoStackRef.current.slice(-24), cloneBlocks(blocksRef.current)];
       lastTypingUndoAtRef.current = 0;
       setCanUndo(true);
+      setCanRedo(redoStackRef.current.length > 0);
       if (emitTimerRef.current !== null) {
         window.clearTimeout(emitTimerRef.current);
         emitTimerRef.current = null;
@@ -1250,6 +1278,88 @@ export const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
           setActiveId(newBlock.id);
           commitBlocks(next);
           return;
+        }
+
+        if (event.key === 'Backspace' || event.key === 'Delete') {
+          const sel = window.getSelection();
+          if (sel && sel.rangeCount > 0 && !sel.isCollapsed) {
+            const selectedIds = getBlockIdsForSelection(
+              current,
+              blockElsRef.current,
+              activeId,
+            );
+            if (selectedIds.length > 1) {
+              event.preventDefault();
+              const range = sel.getRangeAt(0);
+              const firstId = selectedIds[0]!;
+              const lastId = selectedIds[selectedIds.length - 1]!;
+              const firstIdx = current.findIndex((b) => b.id === firstId);
+              const lastIdx = current.findIndex((b) => b.id === lastId);
+              if (firstIdx !== -1 && lastIdx !== -1) {
+                const lo = Math.min(firstIdx, lastIdx);
+                const hi = Math.max(firstIdx, lastIdx);
+                const firstBlock = current[lo]!;
+                const lastBlock = current[hi]!;
+                const firstEl = blockElsRef.current.get(firstBlock.id);
+                const lastEl = blockElsRef.current.get(lastBlock.id);
+
+                let prefixHtml = '';
+                let suffixHtml = '';
+                if (firstEl) {
+                  try {
+                    const preRange = document.createRange();
+                    preRange.selectNodeContents(firstEl);
+                    const startInFirst = firstEl.contains(range.startContainer)
+                      ? { node: range.startContainer, offset: range.startOffset }
+                      : null;
+                    if (startInFirst) {
+                      preRange.setEnd(startInFirst.node, startInFirst.offset);
+                      const tmp = document.createElement('div');
+                      tmp.appendChild(preRange.cloneContents());
+                      prefixHtml = sanitizeInlineHtml(tmp.innerHTML);
+                    }
+                  } catch {
+                    prefixHtml = '';
+                  }
+                }
+                if (lastEl) {
+                  try {
+                    const sufRange = document.createRange();
+                    sufRange.selectNodeContents(lastEl);
+                    const endInLast = lastEl.contains(range.endContainer)
+                      ? { node: range.endContainer, offset: range.endOffset }
+                      : null;
+                    if (endInLast) {
+                      sufRange.setStart(endInLast.node, endInLast.offset);
+                      const tmp = document.createElement('div');
+                      tmp.appendChild(sufRange.cloneContents());
+                      suffixHtml = sanitizeInlineHtml(tmp.innerHTML);
+                    }
+                  } catch {
+                    suffixHtml = '';
+                  }
+                }
+
+                const joinedHtml = `${prefixHtml}${suffixHtml}`;
+                const joinOffset = htmlTextLength(prefixHtml);
+                const merged: EditorBlock = {
+                  ...firstBlock,
+                  html: joinedHtml,
+                  strokes: isHtmlEmpty(joinedHtml) ? undefined : firstBlock.strokes,
+                };
+                const next = [...current];
+                next.splice(lo, hi - lo + 1, merged);
+                pendingFocusRef.current = {
+                  id: merged.id,
+                  mode: 'offset',
+                  offset: joinOffset,
+                };
+                setActiveId(merged.id);
+                commitBlocks(next, true, true);
+                return;
+              }
+            }
+          }
         }
 
         if (event.key === 'Backspace') {

@@ -230,4 +230,60 @@ describe('entries service', () => {
     expect(cleared).toBeNull();
     expect(await service.getEntryByDate('2026-12-24')).toBeUndefined();
   });
+
+  it('merges and replaces imported backups atomically without duplicating dates', async () => {
+    await service.saveEntry({ date: '2026-12-01', content: 'Local older' });
+    await service.saveEntry({ date: '2026-12-02', content: 'Local newer' });
+
+    const localTwo = await service.getEntryByDate('2026-12-02');
+    const now = Date.now();
+
+    const mergeResult = await service.importEntries(
+      [
+        {
+          id: 'imp-1',
+          date: '2026-12-01',
+          content: 'Backup newer',
+          createdAt: now - 1000,
+          updatedAt: now + 5000,
+        },
+        {
+          id: 'imp-2',
+          date: '2026-12-02',
+          content: 'Backup older',
+          createdAt: (localTwo?.createdAt ?? now) - 5000,
+          updatedAt: (localTwo?.updatedAt ?? now) - 5000,
+        },
+        {
+          id: 'imp-3',
+          date: '2026-12-03',
+          content: 'Brand new page',
+          createdAt: now,
+          updatedAt: now,
+        },
+      ],
+      'merge',
+    );
+
+    expect(mergeResult).toEqual({ imported: 2, skipped: 1 });
+    expect((await service.getEntryByDate('2026-12-01'))?.content).toBe('Backup newer');
+    expect((await service.getEntryByDate('2026-12-02'))?.content).toBe('Local newer');
+    expect((await service.getEntryByDate('2026-12-03'))?.content).toBe('Brand new page');
+
+    const replaceResult = await service.importEntries(
+      [
+        {
+          id: 'rep-1',
+          date: '2026-12-10',
+          content: 'Only this entry',
+          createdAt: now,
+          updatedAt: now,
+        },
+      ],
+      'replace',
+    );
+    expect(replaceResult).toEqual({ imported: 1, skipped: 0 });
+    expect(await service.getAllEntries()).toHaveLength(1);
+    expect((await service.getEntryByDate('2026-12-10'))?.content).toBe('Only this entry');
+  });
 });

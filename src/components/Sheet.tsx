@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 
 interface SheetProps {
   open: boolean;
@@ -10,8 +10,12 @@ interface SheetProps {
   children: ReactNode;
 }
 
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
+
 /**
- * Animated sheet with asymmetric enter/exit timing (transform & opacity only).
+ * Animated sheet with asymmetric enter/exit timing (transform & opacity only),
+ * focus trapping when open, and focus restoration to the trigger on close.
  * - Mobile: full-screen edge-to-edge paper sheet rising from bottom.
  * - Tablet/Desktop (md+): centered floating paper sheet with subtle scale.
  */
@@ -24,6 +28,56 @@ export function Sheet({
   onBackdropClick,
   children,
 }: SheetProps) {
+  const panelRef = useRef<HTMLElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && active !== document.body) {
+        previousFocusRef.current = active;
+      }
+      return;
+    }
+
+    const prev = previousFocusRef.current;
+    previousFocusRef.current = null;
+    if (prev && prev.isConnected) {
+      prev.focus();
+    }
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return;
+      const panel = panelRef.current;
+      if (!panel) return;
+      const focusable = Array.from(
+        panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+      ).filter((el) => el.offsetParent !== null);
+      if (focusable.length === 0) return;
+
+      const first = focusable[0]!;
+      const last = focusable[focusable.length - 1]!;
+      const active = document.activeElement as HTMLElement | null;
+
+      if (event.shiftKey) {
+        if (!active || active === first || !panel.contains(active)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (!active || active === last || !panel.contains(active)) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [open]);
+
   return (
     <div
       aria-hidden={!open}
@@ -41,6 +95,7 @@ export function Sheet({
         }}
       />
       <section
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label={label}

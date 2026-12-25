@@ -1,4 +1,4 @@
-import { CalendarPlus, Check, Download, FileJson, FileText, Lock, RefreshCw, Share, Smartphone } from 'lucide-react';
+import { CalendarPlus, Check, Download, FileJson, FileText, Lock, RefreshCw, Share, Smartphone, Upload } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { TopBar } from '../../components/TopBar';
@@ -8,6 +8,8 @@ import {
   formatEntriesAsJson,
   formatEntriesAsMarkdown,
   formatReminderIcs,
+  parseJsonBackup,
+  type ParsedBackupResult,
 } from '../../services/export';
 import { hashPasscode, isValidPin } from '../../services/lock';
 import { validatePreferredName } from '../../services/settings';
@@ -29,6 +31,10 @@ interface SettingsViewProps {
   onBack: () => void;
   onOpenJournal: () => void;
   onUpdateSettings: (patch: Partial<Omit<Settings, 'id'>>) => Promise<void>;
+  onImportBackup?: (
+    backup: ParsedBackupResult,
+    mode: 'merge' | 'replace',
+  ) => Promise<{ imported: number; skipped: number }>;
   onResetAllData: () => Promise<void>;
   onToast: (message: string) => void;
 }
@@ -47,6 +53,7 @@ export function SettingsView({
   onBack,
   onOpenJournal,
   onUpdateSettings,
+  onImportBackup,
   onResetAllData,
   onToast,
 }: SettingsViewProps) {
@@ -56,6 +63,10 @@ export function SettingsView({
   const [confirmWipeOpen, setConfirmWipeOpen] = useState(false);
   const [pinSetupOpen, setPinSetupOpen] = useState(false);
   const [installHelpOpen, setInstallHelpOpen] = useState(false);
+  const [excludeSealedExport, setExcludeSealedExport] = useState(true);
+  const [pendingBackup, setPendingBackup] = useState<ParsedBackupResult | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const saveFeedbackTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -99,13 +110,50 @@ export function SettingsView({
       onToast('No entries to export yet.');
       return;
     }
-    const content = formatEntriesAsMarkdown(entries);
+    const content = formatEntriesAsMarkdown(entries, {
+      excludeSealed: excludeSealedExport,
+    });
     downloadTextFile(
       `mirr-journal-${getTodayKey()}.md`,
       content,
       'text/markdown;charset=utf-8',
     );
     onToast('Markdown exported.');
+  };
+
+  const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setImportError(null);
+    try {
+      const text = await file.text();
+      const parsed = parseJsonBackup(text);
+      if (parsed.entries.length === 0) {
+        setImportError('No journal entries found in this backup file.');
+        return;
+      }
+      setPendingBackup(parsed);
+    } catch (error) {
+      setImportError(
+        error instanceof Error ? error.message : 'Could not read this backup file.',
+      );
+    }
+  };
+
+  const handleApplyImport = async (mode: 'merge' | 'replace') => {
+    if (!pendingBackup || !onImportBackup) return;
+    const target = pendingBackup;
+    setPendingBackup(null);
+    setImportError(null);
+    const result = await onImportBackup(target, mode);
+    if (result.imported === 0) {
+      onToast('Everything in that backup is already up to date.');
+    } else {
+      onToast(
+        `Restored ${result.imported} ${result.imported === 1 ? 'page' : 'pages'}.`,
+      );
+    }
   };
 
   const handleExportJson = () => {
@@ -365,6 +413,87 @@ export function SettingsView({
             <span>Download JSON</span>
           </button>
         </div>
+
+        <label className="flex min-h-[40px] cursor-pointer items-center justify-between gap-4 px-1">
+          <span style={{ fontSize: 'var(--text-sm)', color: 'var(--muted)' }}>
+            Exclude sealed capsules from Markdown
+          </span>
+          <input
+            type="checkbox"
+            checked={excludeSealedExport}
+            onChange={(event) => setExcludeSealedExport(event.target.checked)}
+            className="h-4 w-4 accent-[var(--ink)]"
+          />
+        </label>
+
+        {onImportBackup && (
+          <>
+            <div className="border-t" style={{ borderColor: 'var(--line)' }} />
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,application/json"
+              onChange={(event) => void handleFileChange(event)}
+              className="hidden"
+              aria-label="Choose JSON backup file"
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="glass-btn ghost-btn flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-4"
+              style={{ fontSize: 'var(--text-sm)' }}
+            >
+              <Upload size={16} strokeWidth={1.75} aria-hidden="true" />
+              <span>Restore JSON backup</span>
+            </button>
+            {importError && (
+              <p role="alert" style={{ fontSize: 'var(--text-sm)', color: 'var(--ink)' }}>
+                {importError}
+              </p>
+            )}
+            {pendingBackup && (
+              <div
+                className="doodle-drawer-enter flex flex-col gap-2.5 rounded-[16px] border px-4 py-3"
+                style={{
+                  borderColor: 'var(--glass-border)',
+                  backgroundColor: 'var(--card-subtle)',
+                  fontSize: 'var(--text-sm)',
+                }}
+              >
+                <p style={{ color: 'var(--ink)' }}>
+                  Found <strong>{pendingBackup.entries.length}</strong>{' '}
+                  {pendingBackup.entries.length === 1 ? 'page' : 'pages'} in this backup.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleApplyImport('merge')}
+                    className="primary-pill-btn min-h-[42px] flex-1 rounded-full px-4 font-medium"
+                    style={{ fontSize: 'var(--text-sm)' }}
+                  >
+                    Merge
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleApplyImport('replace')}
+                    className="glass-btn ghost-btn min-h-[42px] flex-1 rounded-full px-4"
+                    style={{ fontSize: 'var(--text-sm)' }}
+                  >
+                    Replace all
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPendingBackup(null)}
+                    className="ghost-btn min-h-[42px] rounded-full border-0 bg-transparent px-3"
+                    style={{ fontSize: 'var(--text-sm)', color: 'var(--muted)' }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
       </section>
 
       {/* Permanent website-only download/install card — automatically hidden inside installed app */}

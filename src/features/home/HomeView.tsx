@@ -6,7 +6,7 @@ import { MirrBrandMark } from '../../components/MirrBrandMark';
 import { QuickMenu } from '../../components/QuickMenu';
 import { TopBar } from '../../components/TopBar';
 import { getDailyWhisper } from '../../data/whispers';
-import { formatDisplayDate, getCurrentWeek, getTodayKey } from '../../services/date';
+import { formatDisplayDate, fromDateKey, getCurrentWeek, getTodayKey } from '../../services/date';
 import type {
   BlockAnnotationRecord,
   JournalEntry,
@@ -17,6 +17,7 @@ import { RichPreview } from '../editor/RichPreview';
 
 interface HomeViewProps {
   preferredName?: string;
+  todayKey?: string;
   theme: ThemePreference;
   isInstalled?: boolean;
   todayContent?: string;
@@ -49,6 +50,7 @@ function staggerStyle(delayMs: number): CSSProperties {
 
 export function HomeView({
   preferredName,
+  todayKey: todayKeyProp,
   theme,
   isInstalled = false,
   todayContent = '',
@@ -73,8 +75,8 @@ export function HomeView({
   onStartDrawing,
 }: HomeViewProps) {
   const displayName = preferredName?.trim() || 'you';
-  const weekDays = getCurrentWeek();
-  const todayKey = getTodayKey();
+  const todayKey = todayKeyProp ?? getTodayKey();
+  const weekDays = getCurrentWeek(fromDateKey(todayKey));
   const monthLabel = formatDisplayDate(todayKey, { month: 'long', year: 'numeric' });
   const dailyWhisper = getDailyWhisper(todayKey);
   const hasTodayText = todayContent.trim().length > 0;
@@ -86,6 +88,7 @@ export function HomeView({
   const dragStartYRef = useRef<number | null>(null);
 
   const handleShadeGrabStart = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (event.button !== 0) return;
     event.preventDefault();
     dragStartYRef.current = event.clientY;
     setShadeDragY(0);

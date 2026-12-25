@@ -31,6 +31,7 @@ describe('KeyboardGlassBar', () => {
   it('renders idle controls, Aa cozy color palette, + Arrange option, and Hide keyboard toggle', async () => {
     const user = userEvent.setup();
     const onUndo = vi.fn();
+    const onRedo = vi.fn();
     const onToggleDraw = vi.fn();
     const onToggleArrange = vi.fn();
     const onBlockType = vi.fn();
@@ -42,7 +43,9 @@ describe('KeyboardGlassBar', () => {
       <KeyboardGlassBar
         {...baseProps}
         keyboardOpen
+        canRedo
         onUndo={onUndo}
+        onRedo={onRedo}
         onToggleDraw={onToggleDraw}
         onToggleArrange={onToggleArrange}
         onBlockType={onBlockType}
@@ -55,12 +58,16 @@ describe('KeyboardGlassBar', () => {
     const toolbar = screen.getByRole('toolbar', { name: 'Editor toolbar' });
     expect(within(toolbar).getByRole('button', { name: 'Text styles' })).toBeInTheDocument();
     expect(within(toolbar).getByRole('button', { name: 'Undo' })).toBeEnabled();
+    expect(within(toolbar).getByRole('button', { name: 'Redo' })).toBeEnabled();
     expect(within(toolbar).getByRole('button', { name: 'Insert' })).toBeInTheDocument();
     expect(within(toolbar).getByRole('button', { name: 'Draw' })).toBeInTheDocument();
     expect(within(toolbar).getByRole('button', { name: 'Hide keyboard' })).toBeInTheDocument();
 
     await user.click(within(toolbar).getByRole('button', { name: 'Undo' }));
     expect(onUndo).toHaveBeenCalledTimes(1);
+
+    await user.click(within(toolbar).getByRole('button', { name: 'Redo' }));
+    expect(onRedo).toHaveBeenCalledTimes(1);
 
     await user.click(within(toolbar).getByRole('button', { name: 'Draw' }));
     expect(onToggleDraw).toHaveBeenCalledTimes(1);

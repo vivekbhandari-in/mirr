@@ -26,9 +26,9 @@ describe('MIRR end-to-end app flow', () => {
     const homeMain = screen.getByRole('main', { name: 'Home' });
     expect(within(homeMain).getByRole('heading', { name: 'Hey, Adnan' })).toBeInTheDocument();
 
-    // Tapping the reference card opens the full Notion editor page
+    // Tapping the reference card opens the full Notion editor page (lazy-loaded)
     await user.click(within(homeMain).getByRole('button', { name: /write note for/i }));
-    const editor = screen.getByRole('dialog', { name: /journal entry for/i });
+    const editor = await screen.findByRole('dialog', { name: /journal entry for/i });
     const editable = within(editor).getByRole('textbox', { name: 'Journal text' });
     await user.click(editable);
     await user.type(editable, 'A calm evening page.');
@@ -44,7 +44,7 @@ describe('MIRR end-to-end app flow', () => {
 
     // Navigate to Journal via top-right Calendar icon next to Menu
     await user.click(within(homeMain).getByRole('button', { name: 'Calendar' }));
-    const journalMain = screen.getByRole('main', { name: 'Journal' });
+    const journalMain = await screen.findByRole('main', { name: 'Journal' });
     expect(within(journalMain).getByText('A calm evening page.')).toBeInTheDocument();
 
     // Return Home and open Settings via top-right QuickMenu
@@ -52,8 +52,9 @@ describe('MIRR end-to-end app flow', () => {
     const homeAgain = screen.getByRole('main', { name: 'Home' });
     await user.click(within(homeAgain).getByRole('button', { name: 'Menu' }));
     await user.click(screen.getByRole('menuitem', { name: 'Settings & backup' }));
-    const settingsMain = screen.getByRole('main', { name: 'Settings' });
+    const settingsMain = await screen.findByRole('main', { name: 'Settings' });
     expect(within(settingsMain).getByText(/not encrypted/i)).toBeInTheDocument();
+    expect(within(settingsMain).getByRole('button', { name: 'Restore JSON backup' })).toBeInTheDocument();
     // Permanent website-only Download app button is visible in Settings
     expect(within(settingsMain).getByRole('button', { name: 'Download app' })).toBeInTheDocument();
 
@@ -73,7 +74,7 @@ describe('MIRR end-to-end app flow', () => {
     });
 
     await user.click(screen.getByRole('button', { name: /write note for/i }));
-    const editor = screen.getByRole('dialog', { name: /journal entry for/i });
+    const editor = await screen.findByRole('dialog', { name: /journal entry for/i });
     const editable = within(editor).getByRole('textbox', { name: 'Journal text' });
     await user.click(editable);
     expect(document.activeElement).toBe(editable);
@@ -109,7 +110,7 @@ describe('MIRR end-to-end app flow', () => {
 
     // Blue squiggle opens editor with Draw canvas right above writing area
     await user.click(screen.getByRole('button', { name: "Draw on today's page" }));
-    const editor = screen.getByRole('dialog', { name: /journal entry for/i });
+    const editor = await screen.findByRole('dialog', { name: /journal entry for/i });
     expect(within(editor).getByLabelText('Drawing canvas')).toBeInTheDocument();
     expect(within(editor).getByRole('textbox', { name: 'Journal text' })).toBeInTheDocument();
 
@@ -136,7 +137,7 @@ describe('MIRR end-to-end app flow', () => {
     });
 
     await user.keyboard('w');
-    const editor = screen.getByRole('dialog', { name: /journal entry for/i });
+    const editor = await screen.findByRole('dialog', { name: /journal entry for/i });
     expect(editor).toBeVisible();
   });
 });

@@ -1,25 +1,34 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FloatingActionPill } from '../components/FloatingActionPill';
 import { HomeSkeleton } from '../components/HomeSkeleton';
 import { StartupSplash } from '../components/StartupSplash';
 import { Toast } from '../components/Toast';
-import { EditorSheet, type EditorMode } from '../features/editor/EditorSheet';
+import type { EditorMode } from '../features/editor/EditorSheet';
 import { HomeView } from '../features/home/HomeView';
 import { InstallBanner } from '../features/install/InstallBanner';
 import { useInstallPrompt } from '../features/install/useInstallPrompt';
-import { JournalView } from '../features/journal/JournalView';
 import { PrivacyLockScreen } from '../features/lock/PrivacyLockScreen';
 import { useAppUpdater } from '../features/pwa/useAppUpdater';
-import { SettingsView } from '../features/settings/SettingsView';
 import { WelcomeSheet } from '../features/welcome/WelcomeSheet';
-import { getTodayKey } from '../services/date';
+import { useTodayKey } from '../hooks/useTodayKey';
 import { DEFAULT_SETTINGS, type JournalEntry, type Settings } from '../services/db';
 import { findEchoEntry } from '../services/echo';
 import { entriesService, isEntrySealed } from '../services/entries';
+import type { ParsedBackupResult } from '../services/export';
 import { verifyPasscode } from '../services/lock';
 import { applyThemePreference, settingsService } from '../services/settings';
 import { AppLayout } from './layout';
 import type { TabId } from './routes';
+
+const EditorSheet = lazy(() =>
+  import('../features/editor/EditorSheet').then((m) => ({ default: m.EditorSheet })),
+);
+const JournalView = lazy(() =>
+  import('../features/journal/JournalView').then((m) => ({ default: m.JournalView })),
+);
+const SettingsView = lazy(() =>
+  import('../features/settings/SettingsView').then((m) => ({ default: m.SettingsView })),
+);
 
 const TOAST_DURATION_MS = 2400;
 let splashPlayedThisSession = false;
@@ -95,6 +104,10 @@ export function App() {
         if (loadedSettings.passcodeHash) {
           setIsLocked(true);
         }
+        // Best-effort request for persistent storage so mobile browsers avoid evicting IndexedDB.
+        if (typeof navigator !== 'undefined' && navigator.storage?.persist) {
+          void navigator.storage.persist().catch(() => undefined);
+        }
       } catch {
         if (!active) return;
         showToast('Storage unavailable. Copy your words elsewhere.');
@@ -124,7 +137,7 @@ export function App() {
   }, [loaded, settings.privacyVeilEnabled, settings.passcodeHash]);
 
   const entryDates = useMemo(() => new Set(entries.map((e) => e.date)), [entries]);
-  const todayKey = getTodayKey();
+  const todayKey = useTodayKey();
   const todayEntry = useMemo(
     () => entries.find((e) => e.date === todayKey),
     [entries, todayKey],
@@ -268,6 +281,18 @@ export function App() {
     setActiveTab('home');
   }, []);
 
+  const handleImportBackup = useCallback(
+    async (backup: ParsedBackupResult, mode: 'merge' | 'replace') => {
+      const result = await entriesService.importEntries(backup.entries, mode);
+      if (backup.preferredName && (mode === 'replace' || !settings.preferredName)) {
+        await handleUpdateSettings({ preferredName: backup.preferredName });
+      }
+      await refreshEntries();
+      return result;
+    },
+    [handleUpdateSettings, refreshEntries, settings.preferredName],
+  );
+
   const handleWelcomeComplete = useCallback(
     (data: { preferredName: string; reminderEnabled: boolean; reminderTime: string }) => {
       void handleUpdateSettings({
@@ -321,6 +346,7 @@ export function App() {
       {activeTab === 'home' && (
         <HomeView
           preferredName={settings.preferredName}
+          todayKey={todayKey}
           theme={settings.theme}
           isInstalled={installPrompt.isInstalled}
           todayContent={
@@ -387,36 +413,42 @@ export function App() {
       )}
 
       {activeTab === 'journal' && (
-        <JournalView
-          entries={entries}
-          entryDates={entryDates}
-          onBack={() => setActiveTab('home')}
-          onOpenSettings={() => setActiveTab('settings')}
-          onSelectDate={(dateKey) => openEditor(dateKey, 'write')}
-          onUnsealEntry={handleUnsealEntry}
-          onWriteToday={() => openEditor(todayKey, 'write')}
-          onDeleteEntry={handleDeleteEntry}
-        />
+        <Suspense fallback={<HomeSkeleton />}>
+          <JournalView
+            entries={entries}
+            entryDates={entryDates}
+            todayKey={todayKey}
+            onBack={() => setActiveTab('home')}
+            onOpenSettings={() => setActiveTab('settings')}
+            onSelectDate={(dateKey) => openEditor(dateKey, 'write')}
+            onUnsealEntry={handleUnsealEntry}
+            onWriteToday={() => openEditor(todayKey, 'write')}
+            onDeleteEntry={handleDeleteEntry}
+          />
+        </Suspense>
       )}
 
       {activeTab === 'settings' && (
-        <SettingsView
-          settings={settings}
-          entries={entries}
-          checkingUpdates={appUpdater.checking}
-          isInstalled={installPrompt.isInstalled}
-          isIos={installPrompt.isIos}
-          isMobile={installPrompt.isMobile}
-          hasNativeInstallPrompt={installPrompt.hasNativePrompt}
-          onInstallApp={installPrompt.triggerInstall}
-          onCheckUpdates={appUpdater.checkForUpdates}
-          onForceUpdate={appUpdater.forceUpdateApp}
-          onBack={() => setActiveTab('home')}
-          onOpenJournal={() => setActiveTab('journal')}
-          onUpdateSettings={handleUpdateSettings}
-          onResetAllData={handleResetAllData}
-          onToast={showToast}
-        />
+        <Suspense fallback={<HomeSkeleton />}>
+          <SettingsView
+            settings={settings}
+            entries={entries}
+            checkingUpdates={appUpdater.checking}
+            isInstalled={installPrompt.isInstalled}
+            isIos={installPrompt.isIos}
+            isMobile={installPrompt.isMobile}
+            hasNativeInstallPrompt={installPrompt.hasNativePrompt}
+            onInstallApp={installPrompt.triggerInstall}
+            onCheckUpdates={appUpdater.checkForUpdates}
+            onForceUpdate={appUpdater.forceUpdateApp}
+            onBack={() => setActiveTab('home')}
+            onOpenJournal={() => setActiveTab('journal')}
+            onUpdateSettings={handleUpdateSettings}
+            onImportBackup={handleImportBackup}
+            onResetAllData={handleResetAllData}
+            onToast={showToast}
+          />
+        </Suspense>
       )}
 
       <FloatingActionPill
@@ -425,20 +457,24 @@ export function App() {
         hidden={editorOpen || welcomeOpen || isLocked}
       />
 
-      <EditorSheet
-        open={editorOpen}
-        date={editorDate}
-        initialEntry={activeEditorEntry}
-        initialMode={editorInitialMode}
-        prevDate={prevDate}
-        nextDate={nextDate}
-        saveEntry={(input) => entriesService.saveEntry(input)}
-        onEntrySaved={handleEntrySaved}
-        onDeleteEntry={handleDeleteEntry}
-        onNavigateDate={(dateKey) => openEditor(dateKey, editorInitialMode)}
-        registerFlushHandler={registerEditorFlush}
-        onClose={handleEditorClose}
-      />
+      {editorOpen && (
+        <Suspense fallback={null}>
+          <EditorSheet
+            open={editorOpen}
+            date={editorDate}
+            initialEntry={activeEditorEntry}
+            initialMode={editorInitialMode}
+            prevDate={prevDate}
+            nextDate={nextDate}
+            saveEntry={(input) => entriesService.saveEntry(input)}
+            onEntrySaved={handleEntrySaved}
+            onDeleteEntry={handleDeleteEntry}
+            onNavigateDate={(dateKey) => openEditor(dateKey, editorInitialMode)}
+            registerFlushHandler={registerEditorFlush}
+            onClose={handleEditorClose}
+          />
+        </Suspense>
+      )}
 
       <WelcomeSheet
         open={welcomeOpen}

@@ -337,4 +337,34 @@ describe('NotionEditor', () => {
     });
     expect(event.defaultPrevented).toBe(true);
   });
+
+  it('handles cross-block Backspace cleanly by merging prefix and suffix across lines', () => {
+    const onChangeMarkdown = vi.fn();
+
+    render(
+      <NotionEditor
+        sessionKey="cross-delete-test"
+        initialMarkdown={'Hello world\nMiddle line\nGoodbye moon'}
+        placeholder="Write..."
+        onChangeMarkdown={onChangeMarkdown}
+      />,
+    );
+
+    const blocks = screen.getAllByRole('textbox');
+    act(() => {
+      blocks[0]!.focus();
+      const startNode = blocks[0]!.firstChild as Text;
+      const endNode = blocks[2]!.firstChild as Text;
+      const range = document.createRange();
+      range.setStart(startNode, 5); // "Hello"
+      range.setEnd(endNode, 7); // " moon"
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+      fireEvent.keyDown(blocks[0]!, { key: 'Backspace' });
+    });
+
+    expect(screen.getAllByRole('textbox')).toHaveLength(1);
+    expect(onChangeMarkdown).toHaveBeenLastCalledWith('Hello moon');
+  });
 });
